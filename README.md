@@ -125,7 +125,9 @@ Setelah menjalankan `php artisan db:seed`, gunakan akun ini untuk login:
 | --- | --- | --- |
 | Admin | `admin@relasiku.test` | `DemoCRM2026!` |
 | Owner | `owner@relasiku.test` | `DemoCRM2026!` |
-| CS | `cs@relasiku.test` | `DemoCRM2026!` |
+| CS (Demo) | `cs@relasiku.test` | `DemoCRM2026!` |
+| CS 1 | `cs1@relasiku.test` | `DemoCRM2026!` |
+| CS 2 | `cs2@relasiku.test` | `DemoCRM2026!` |
 
 **⚠️ Penting**: Ganti kata sandi setelah login pertama kali.
 

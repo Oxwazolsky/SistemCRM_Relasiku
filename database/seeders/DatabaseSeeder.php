@@ -14,6 +14,8 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Admin Demo', 'email' => 'admin@relasiku.test', 'role' => 'admin'],
             ['name' => 'Pemilik Demo', 'email' => 'owner@relasiku.test', 'role' => 'owner'],
             ['name' => 'CS Demo', 'email' => 'cs@relasiku.test', 'role' => 'cs'],
+            ['name' => 'CS 1', 'email' => 'cs1@relasiku.test', 'role' => 'cs'],
+            ['name' => 'CS 2', 'email' => 'cs2@relasiku.test', 'role' => 'cs'],
         ] as $account) {
             User::updateOrCreate(
                 ['email' => $account['email']],
