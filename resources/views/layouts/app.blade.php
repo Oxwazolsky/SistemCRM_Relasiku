@@ -16,6 +16,7 @@
     $inquiries = $access->scope(\App\Models\Inquiry::query(), $user, 'inquiries');
     $workflow = app(\App\Services\HandlingWorkflow::class);
     $inboxCount = (clone $inquiries)->whereIn('status', ['baru', 'ditugaskan'])
+        ->with(['tickets', 'opportunity.order'])
         ->get()->filter(fn ($inquiry) => in_array($workflow->state($inquiry), ['active', 'waiting'], true))->count();
     $inboxCount += \App\Models\WhatsappBotConversation::query()
         ->where('handed_off', true)

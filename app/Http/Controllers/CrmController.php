@@ -271,6 +271,13 @@ class CrmController extends Controller
                 $before = $record->only(array_keys($data));
                 $record->update($data);
                 $this->log->changes($record, $before);
+                if ($type === 'orders' && ($data['status'] ?? null) === 'dibatalkan' && $record->opportunity) {
+                    $record->opportunity->update([
+                        'stage' => 'gagal',
+                        'lost_reason' => $data['cancellation_reason'] ?? 'Pesanan dibatalkan',
+                        'closed_at' => $data['cancelled_at'] ?? now(),
+                    ]);
+                }
             }
         }
         return redirect()->route($type.'.show', $id)->with('success', 'Data diperbarui.');

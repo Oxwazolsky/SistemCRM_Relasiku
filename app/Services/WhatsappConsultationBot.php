@@ -52,7 +52,7 @@ class WhatsappConsultationBot
                 // Retain inquiry_id and assigned_to as historical ownership; handed_off marks
                 // only an active handoff and must be cleared before the bot resumes.
                 $conversation->update(['step' => 'menu', 'answers' => [], 'handed_off' => false]);
-                return "*Menu layanan RelasiKu*\nSilakan pilih topik agar kami dapat mengarahkan Anda dengan tepat:\n\n*1.* Konsultasi produk dan layanan\n*2.* Pertanyaan umum\n*3.* Informasi pesanan atau kendala pesanan\n*4.* Keluhan pelanggan\n\nBalas dengan nomor pilihan. Ketik *CS* kapan saja untuk meminta bantuan petugas.\n\nUntuk menjaga keamanan, jangan kirim kata sandi, kode OTP, atau data pembayaran melalui chat.";
+                return "*Menu layanan RelasiKu*\nselamat datang! Silakan pilih topik agar kami dapat mengarahkan Anda dengan tepat:\n\n*1.* Konsultasi produk dan layanan\n*2.* Pertanyaan umum\n*3.* Informasi pesanan atau kendala pesanan\n*4.* Keluhan pelanggan\n\nBalas dengan nomor pilihan. Ketik *CS* kapan saja untuk meminta bantuan petugas.\n\nPrivasi Anda: Jawaban konsultasi disimpan sebagai draf; permintaan baru dibuat setelah Anda membalas *SETUJU*. Jika tidak dilanjutkan, riwayat percakapan tetap tersimpan tanpa membuat permintaan baru.\n\nUntuk menjaga keamanan, jangan kirim kata sandi, kode OTP, atau data pembayaran melalui chat.";
             }
             if ($text === '4') {
                 $services = Service::where('active', true)->orderBy('id')->get();
@@ -106,9 +106,9 @@ class WhatsappConsultationBot
             $prompt = match ($answers['intent'] ?? 'consultation') {
                 'complaint' => 'Saya akan membantu mencatat keluhan Anda untuk ditinjau oleh tim terkait. Mohon jangan sertakan kata sandi, kode OTP, atau data pembayaran.',
                 'order' => 'Baik, kami bantu mencatat informasi pesanan atau kendalanya. Tim akan meninjau lebih lanjut; percakapan ini tidak mengubah status pesanan secara otomatis.',
-                default => 'Baik, kami bantu menyiapkan konsultasi agar tim dapat memahami kebutuhan Anda dengan lebih baik.',
+                default => 'Baik, kami bantu menyiapkan konsultasi agar tim dapat memahami kebutuhan Anda dengan lebih baik. Jawaban Anda disimpan sebagai draf percakapan; permintaan baru dibuat setelah Anda menyetujuinya.',
             };
-            return $prompt."\n\nUntuk keperluan tindak lanjut, siapa nama Anda?";
+            return $prompt."\n\nUntuk keperluan tindak lanjut, Siapa nama Anda?";
         }
         if ($conversation->step === 'name') {
             if (mb_strlen($text) < 2 || mb_strlen($text) > 255) return 'Mohon tuliskan nama dengan panjang 2–255 karakter agar dapat kami catat dengan benar.';

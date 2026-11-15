@@ -19,7 +19,7 @@ class WhatsappHandoffController extends Controller
         })->with('inquiry')->latest();
         if ($user->role === 'cs') $query->where(fn ($q) => $q->where('assigned_to', $user->id)->orWhereNull('assigned_to'));
         $conversations = $query->get()->filter(fn ($c) => !$c->inquiry_id);
-        $inquiries = app(\App\Services\CrmAccess::class)->scope(Inquiry::with('assignee'), $user, 'inquiries')->latest()->get();
+        $inquiries = app(\App\Services\CrmAccess::class)->scope(Inquiry::with(['assignee', 'tickets', 'opportunity.order']), $user, 'inquiries')->latest()->get();
         $state = fn ($r) => app(\App\Services\HandlingWorkflow::class)->state($r);
         $matches = fn ($r) => match ($filter) {
             'all' => true, 'unresolved' => in_array($state($r), ['active', 'waiting']),

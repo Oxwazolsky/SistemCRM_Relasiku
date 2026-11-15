@@ -14,10 +14,15 @@ class HandlingWorkflow
         if ($record instanceof WhatsappBotConversation && $record->inquiry_id) return $this->state($record->inquiry);
         if ($record instanceof Inquiry) {
             if ($record->intent === 'complaint') {
-                $tickets = Ticket::where('inquiry_id', $record->id)->get();
+                $tickets = $record->relationLoaded('tickets') ? $record->tickets : Ticket::where('inquiry_id', $record->id)->get();
                 return $tickets->isNotEmpty() && $tickets->every(fn ($ticket) => in_array($ticket->status, ['selesai', 'ditutup'])) ? 'resolved' : 'active';
             }
-            if ($record->opportunity_id && Order::where('opportunity_id', $record->opportunity_id)->exists()) return 'converted';
+            if ($record->opportunity_id) {
+                $hasOrder = ($record->relationLoaded('opportunity') && $record->opportunity?->relationLoaded('order'))
+                    ? (bool) $record->opportunity->order
+                    : Order::where('opportunity_id', $record->opportunity_id)->exists();
+                if ($hasOrder) return 'converted';
+            }
             if ($record->status === 'ditolak') return 'cancelled';
         }
         return $record->handling_status ?? 'active';

@@ -612,6 +612,30 @@ class CrmWorkflowTest extends TestCase
         $this->assertNotSame($included->id, $excluded->id);
     }
 
+    public function test_cancelled_order_counts_as_lost_opportunity_in_reports(): void
+    {
+        $owner = $this->user('owner');
+        $cs = $this->user();
+        $service = $this->service();
+        $contact = $this->contact($cs);
+        $opportunity = $this->opportunity($contact, $service, $cs);
+        $order = app(OpportunityConversion::class)->convert($opportunity, 500);
+
+        $this->actingAs($owner)->put(route('orders.update', $order), [
+            'status' => 'dibatalkan',
+            'cancellation_reason' => 'Pelanggan tidak jadi pesan',
+        ])->assertRedirect();
+
+        $this->assertSame('gagal', $opportunity->fresh()->stage);
+        $this->assertSame('Pelanggan tidak jadi pesan', $opportunity->fresh()->lost_reason);
+
+        $url = route('reports.index', ['stage' => 'gagal']);
+        $this->get($url)->assertOk()
+            ->assertViewHas('metrics', fn ($m) => $m['lost'] >= 1)
+            ->assertViewHas('records', fn ($records) => $records->contains('id', $opportunity->id))
+            ->assertSee('Pesanan dibatalkan: Pelanggan tidak jadi pesan');
+    }
+
     public function test_owner_can_assign_and_cs_can_verify_existing_contact_without_automatic_merge(): void
     {
         $owner = $this->user('owner');

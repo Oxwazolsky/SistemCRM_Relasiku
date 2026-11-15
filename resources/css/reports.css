@@ -87,6 +87,7 @@
 }
 .crm-internal [data-workspace="reports"] .report-filter-card .span-2 {
     display: flex;
+    flex-wrap: wrap;
     gap: 9px;
 }
 .crm-internal [data-workspace="reports"] .report-kpis {
@@ -363,6 +364,10 @@
     }
 }
 @media (max-width: 480px) {
+    .crm-internal [data-workspace="reports"] .report-period-chip strong {
+        white-space: normal;
+        word-break: break-word;
+    }
     .crm-internal [data-workspace="reports"] .report-kpis {
         gap: 9px;
     }

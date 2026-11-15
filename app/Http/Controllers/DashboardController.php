@@ -54,17 +54,31 @@ class DashboardController extends Controller
         $from = Carbon::parse($filters['from'] ?? now('Asia/Jakarta')->startOfMonth()->toDateString(), 'Asia/Jakarta')->startOfDay();
         $to = Carbon::parse($filters['to'] ?? now('Asia/Jakarta')->toDateString(), 'Asia/Jakarta')->endOfDay();
         $opportunities = Opportunity::query()->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->where('owner_id', $v))->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v));
-        $closed = (clone $opportunities)->whereBetween('closed_at', [$from, $to]);
-        $won = (clone $closed)->where('stage', 'berhasil')->count();
-        $lost = (clone $closed)->where('stage', 'gagal')->count();
+        $closed = (clone $opportunities)->where(function ($q) use ($from, $to) {
+            $q->whereBetween('closed_at', [$from, $to])
+              ->orWhereHas('order', fn ($o) => $o->where('status', 'dibatalkan')->where(function ($co) use ($from, $to) {
+                  $co->whereBetween('cancelled_at', [$from, $to])
+                     ->orWhere(fn ($nullCo) => $nullCo->whereNull('cancelled_at')->whereBetween('updated_at', [$from, $to]));
+              }));
+        });
+        $won = (clone $closed)->where('stage', 'berhasil')->whereDoesntHave('order', fn ($q) => $q->where('status', 'dibatalkan'))->count();
+        $lost = (clone $closed)->where(fn ($q) => $q->where('stage', 'gagal')->orWhereHas('order', fn ($o) => $o->where('status', 'dibatalkan')))->count();
         $metrics = [
             'inquiries' => Inquiry::whereBetween('created_at', [$from, $to])->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v))->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->whereHas('contact', fn ($c) => $c->where('owner_id', $v)))->count(),
             'won' => $won, 'lost' => $lost, 'conversion_percent' => $won + $lost ? round(100 * $won / ($won + $lost), 2) : 0,
-            'sales_value' => Order::where('status', '!=', 'dibatalkan')->whereHas('opportunity', fn ($q) => $q->where('stage', 'berhasil')->whereBetween('closed_at', [$from, $to])->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->where('owner_id', $v))->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v)))->sum('final_value'),
+            'sales_value' => Order::where('status', '!=', 'dibatalkan')->whereHas('opportunity', fn ($q) => $q->where('stage', 'berhasil')->whereDoesntHave('order', fn ($o) => $o->where('status', 'dibatalkan'))->whereBetween('closed_at', [$from, $to])->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->where('owner_id', $v))->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v)))->sum('final_value'),
             'overdue_tasks' => Task::where('status', 'belum_dikerjakan')->where('due_at', '<', now())->whereHas('opportunity', fn ($q) => $q->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->where('owner_id', $v))->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v)))->count(),
             'average_ticket_resolution_hours' => Ticket::whereBetween('resolved_at', [$from, $to])->whereNotNull('resolved_at')->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->where('assigned_to', $v))->when($filters['service_id'] ?? null, fn ($q, $v) => $q->whereHas('order.opportunity', fn ($q) => $q->where('service_id', $v)))->get()->avg(fn ($t) => $t->created_at->diffInMinutes($t->resolved_at) / 60),
         ];
-        $records = $opportunities->when($filters['stage'] ?? null, fn ($q, $v) => $q->where('stage', $v))->whereBetween('created_at', [$from, $to])->latest()->paginate(15)->withQueryString();
+        $recordsQuery = (clone $opportunities)->with(['contact', 'order']);
+        if (($filters['stage'] ?? null) === 'gagal') {
+            $recordsQuery->where(fn ($q) => $q->where('stage', 'gagal')->orWhereHas('order', fn ($o) => $o->where('status', 'dibatalkan')));
+        } elseif (($filters['stage'] ?? null) === 'berhasil') {
+            $recordsQuery->where('stage', 'berhasil')->whereDoesntHave('order', fn ($o) => $o->where('status', 'dibatalkan'));
+        } elseif (! empty($filters['stage'])) {
+            $recordsQuery->where('stage', $filters['stage']);
+        }
+        $records = $recordsQuery->whereBetween('created_at', [$from, $to])->latest()->paginate(15)->withQueryString();
         $timezone = 'Asia/Jakarta';
         $stats = $metrics;
         $users = User::where('role', 'cs')->orderBy('name')->get();
