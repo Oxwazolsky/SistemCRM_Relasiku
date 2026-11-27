@@ -11,7 +11,7 @@ Route::post('/internal/baileys-demo/message', [BaileysDemoController::class, 're
 Route::get('/konsultasi', [WebsiteConsultationController::class, 'show'])->name('consultation.show');
 Route::post('/konsultasi', [WebsiteConsultationController::class, 'submit'])->middleware('throttle:20,1')->name('consultation.submit');
 Route::get('/webhooks/whatsapp', [WhatsappWebhookController::class, 'verify'])->name('whatsapp.webhook.verify');
-Route::post('/webhooks/whatsapp', [WhatsappWebhookController::class, 'receive'])->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class)->name('whatsapp.webhook.receive');
+Route::post('/webhooks/whatsapp', [WhatsappWebhookController::class, 'receive'])->withoutMiddleware(\Illuminate\Foundation\Http\Middleware\VerifyCsrfToken::class)->middleware('throttle:60,1')->name('whatsapp.webhook.receive');
 Route::get('/inquiry', [PublicInquiryController::class, 'create'])->name('inquiry.create');
 Route::post('/inquiry', [PublicInquiryController::class, 'store'])->middleware('throttle:5,1')->name('inquiry.store');
 Route::middleware('guest')->group(function () {

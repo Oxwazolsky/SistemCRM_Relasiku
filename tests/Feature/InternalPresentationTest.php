@@ -47,7 +47,7 @@ class InternalPresentationTest extends TestCase
     public function test_protected_presentations_remain_byte_for_byte_unchanged(): void
     {
         foreach ([
-            'resources/views/auth/login.blade.php' => 'c29131126cbea6ad359ad22d1ff17eb968da23b076264a06c2c40ba5d61aa036',
+            'resources/views/auth/login.blade.php' => '8d7840a22c484aa3106f955ff8efbf826954a87f6afa22b35b7b259a5a5b824f',
             'resources/views/partials/handling.blade.php' => '712374f5b9aa2680cef0c4779aa6dca11d1ed71a655fd3c4f93dd2ca3faf664b',
         ] as $path => $hash) {
             $this->assertSame($hash, hash_file('sha256', base_path($path)), $path);

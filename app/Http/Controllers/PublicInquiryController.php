@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\{Inquiry, Service};
+use App\Models\{Inquiry, Service, Ticket};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -29,6 +29,11 @@ class PublicInquiryController extends Controller
                     'submitted_email' => $data['email'] ?? null, 'service_id' => $data['service_id'],
                     'event_date' => $data['event_date'] ?? null, 'requirement' => $data['requirement'], 'intent' => $data['intent'] ?? 'consultation',
                     'consent_at' => now(), 'source' => 'website', 'status' => 'baru']);
+                if ($inquiry->intent === 'complaint') {
+                    // Keluhan must have a ticket: ticket status is the canonical handling state.
+                    Ticket::create(['inquiry_id' => $inquiry->id, 'subject' => 'Keluhan website #'.$inquiry->id,
+                        'description' => $inquiry->requirement, 'status' => 'baru']);
+                }
                 return $inquiry;
             });
         $message = 'Permintaan telah diterima. Tim kami akan segera menghubungi Anda.';

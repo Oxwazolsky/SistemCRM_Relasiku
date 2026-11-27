@@ -39,7 +39,7 @@ class CrmAccess
         }
         if ($record instanceof \App\Models\Ticket && $record->assigned_to === null && $record->contact_id === null) {
             return $record->inquiry?->intent === 'complaint'
-                && $record->inquiry?->source === 'whatsapp';
+                && in_array($record->inquiry?->source, ['whatsapp', 'website'], true);
         }
         if ($record instanceof \App\Models\WhatsappBotConversation && $record->handed_off) {
             return $record->assigned_to === null || (int) $record->assigned_to === (int) $user->id;
@@ -65,7 +65,7 @@ class CrmAccess
             'contacts' => $query->where('owner_id', $user->id),
             'opportunities' => $query->whereHas('contact', fn (Builder $contact) => $contact->where('owner_id', $user->id)),
             'tasks' => $query->where('assigned_to', $user->id),
-            'tickets' => $query->where(fn (Builder $q) => $q->where('assigned_to', $user->id)->orWhere(fn (Builder $unassigned) => $unassigned->whereNull('assigned_to')->whereNull('contact_id')->whereHas('inquiry', fn (Builder $inquiry) => $inquiry->where('intent', 'complaint')->where('source', 'whatsapp')))), 
+            'tickets' => $query->where(fn (Builder $q) => $q->where('assigned_to', $user->id)->orWhere(fn (Builder $unassigned) => $unassigned->whereNull('assigned_to')->whereNull('contact_id')->whereHas('inquiry', fn (Builder $inquiry) => $inquiry->where('intent', 'complaint')->whereIn('source', ['whatsapp', 'website'])))), 
             'inquiries' => $query->where(fn (Builder $q) => $q->where('assigned_to', $user->id)->where(fn (Builder $assigned) => $assigned->whereNull('contact_id')->orWhereHas('contact', fn (Builder $contact) => $contact->where('owner_id', $user->id)))->orWhere(fn (Builder $unassigned) => $unassigned->whereNull('assigned_to')->whereNull('contact_id'))),
             'interactions' => $query->whereHas('contact', fn (Builder $q) => $q->where('owner_id', $user->id)),
             'orders' => $query->whereHas('contact', fn (Builder $contact) => $contact->where('owner_id', $user->id)),

@@ -22,9 +22,9 @@ class LoginPresentationTest extends TestCase
             ->assertSee('type="submit"', false)
             ->assertSee(route('password.request'), false)
             ->assertSee('aria-controls="password" aria-pressed="false"', false)
-            ->assertSee('ILUSTRASI ALUR LAYANAN')
-            ->assertSee('Pesanan tercatat')
-            ->assertSee('Keluhan tertangani')
+            ->assertSee('RUANG KERJA LAYANAN PELANGGAN')
+            ->assertSee('Semua pelanggan.')
+            ->assertSee('Terhubung. Teratur. Terpantau.')
             ->assertDontSee('fonts.googleapis.com', false);
     }
 

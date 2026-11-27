@@ -78,7 +78,7 @@ class DashboardController extends Controller
         $won = (clone $closed)->where('stage', 'berhasil')->whereDoesntHave('order', fn ($q) => $q->where('status', 'dibatalkan'))->count();
         $lost = (clone $closed)->where(fn ($q) => $q->where('stage', 'gagal')->orWhereHas('order', fn ($o) => $o->where('status', 'dibatalkan')))->count();
         $metrics = [
-            'inquiries' => Inquiry::whereBetween('created_at', [$from, $to])->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v))->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->whereHas('contact', fn ($c) => $c->where('owner_id', $v)))->count(),
+            'inquiries' => Inquiry::whereBetween('created_at', [$from, $to])->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v))->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->where(fn ($sub) => $sub->whereNull('contact_id')->where('assigned_to', $v)->orWhereHas('contact', fn ($c) => $c->where('owner_id', $v))))->count(),
             'won' => $won, 'lost' => $lost, 'conversion_percent' => $won + $lost ? round(100 * $won / ($won + $lost), 2) : 0,
             'sales_value' => Order::where('status', '!=', 'dibatalkan')->whereHas('opportunity', fn ($q) => $q->where('stage', 'berhasil')->whereDoesntHave('order', fn ($o) => $o->where('status', 'dibatalkan'))->whereBetween('closed_at', [$from, $to])->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->where('owner_id', $v))->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v)))->sum('final_value'),
             'overdue_tasks' => Task::where('status', 'belum_dikerjakan')->where('due_at', '<', now())->whereHas('opportunity', fn ($q) => $q->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->where('owner_id', $v))->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v)))->count(),
@@ -98,10 +98,12 @@ class DashboardController extends Controller
         $buckets = collect();
         if ($daily) {
             for ($day = $from->copy(); $day->lte($to); $day->addDay()) $buckets[$day->toDateString()] = 0;
+        } else {
+            for ($month = $from->copy()->startOfMonth(); $month->lte($to); $month->addMonth()) $buckets[$month->format('Y-m')] = 0;
         }
         $leadStamps = Inquiry::query()->whereBetween('created_at', [$from, $to])
             ->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v))
-            ->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->whereHas('contact', fn ($c) => $c->where('owner_id', $v)))
+            ->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->where(fn ($sub) => $sub->whereNull('contact_id')->where('assigned_to', $v)->orWhereHas('contact', fn ($c) => $c->where('owner_id', $v))))
             ->pluck('created_at');
         foreach ($leadStamps as $stamp) {
             $key = $daily ? $stamp->setTimezone($timezone)->toDateString() : $stamp->setTimezone($timezone)->format('Y-m');

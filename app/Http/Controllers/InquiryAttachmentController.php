@@ -2,16 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\InquiryAttachment;
-use App\Services\CrmAccess;
-use Illuminate\Support\Facades\Storage;
+use Illuminate\Http\Request;
 
 class InquiryAttachmentController extends Controller
 {
-    public function show(InquiryAttachment $attachment, CrmAccess $access)
+    /**
+     * Lampiran permintaan belum tersedia (tidak ada model/migrasi penyimpanan).
+     * Kembalikan 404 yang stabil instead of 500 saat route model binding gagal.
+     */
+    public function show(Request $request)
     {
-        abort_unless($attachment->inquiry && $access->canRead(auth()->user(), $attachment->inquiry), 404);
-        abort_unless(Storage::disk($attachment->disk)->exists($attachment->path), 404);
-        return Storage::disk($attachment->disk)->download($attachment->path, $attachment->original_name ?: 'bukti-keluhan');
+        abort(404);
     }
 }

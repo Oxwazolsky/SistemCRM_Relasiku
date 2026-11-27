@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Models\{Contact, Inquiry, Opportunity, Task, Ticket, User};
+use App\Models\{Contact, Inquiry, Opportunity, Task, Ticket, User, WhatsappBotConversation};
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -17,11 +17,13 @@ class ContactTransfer
         $tickets = Ticket::where('contact_id', $contact->id)->whereIn('status', ['baru', 'ditangani']);
         $previous = $contact->owner_id;
         $ids = fn ($query) => $query->orderBy('id')->pluck('id')->all();
+        $inquiryIds = $ids(Inquiry::where('contact_id', $contact->id));
 
         return [
             'contact_id' => $contact->id,
             'owner_id' => $previous,
-            'inquiries' => $ids(Inquiry::where('contact_id', $contact->id)),
+            'inquiries' => $inquiryIds,
+            'conversations' => $ids(WhatsappBotConversation::whereIn('inquiry_id', $inquiryIds)),
             'active_opportunities' => $ids(Opportunity::where('contact_id', $contact->id)->whereNotIn('stage', ['berhasil', 'gagal'])),
             'own_tasks' => $previous ? $ids((clone $tasks)->where('assigned_to', $previous)) : [],
             'helper_tasks' => $ids((clone $tasks)->when($previous, fn ($q) => $q->where('assigned_to', '!=', $previous))),
@@ -47,10 +49,15 @@ class ContactTransfer
             }
 
             // Every linked inquiry must follow the contact, including historical verified requests.
+            $inquiryIds = Inquiry::where('contact_id', $contact->id)->pluck('id');
             foreach (Inquiry::where('contact_id', $contact->id)->lockForUpdate()->get() as $inquiry) {
                 $before = $inquiry->only(['assigned_to']);
                 $inquiry->update(['assigned_to' => $replacement->id]);
                 $this->log->changes($inquiry, $before);
+            }
+            // WhatsApp handoff assignee follows the same CS as the inquiry.
+            foreach (WhatsappBotConversation::whereIn('inquiry_id', $inquiryIds)->lockForUpdate()->get() as $conversation) {
+                $conversation->update(['assigned_to' => $replacement->id]);
             }
             // Keep the historical owner on closed opportunities; current contact owner controls read access.
             foreach (Opportunity::where('contact_id', $contact->id)->whereNotIn('stage', ['berhasil', 'gagal'])->lockForUpdate()->get() as $opportunity) {

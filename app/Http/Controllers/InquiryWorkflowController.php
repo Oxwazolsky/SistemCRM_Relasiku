@@ -81,7 +81,8 @@ class InquiryWorkflowController extends Controller
                 abort_unless($inquiry->assigned_to === null || (int) $inquiry->assigned_to === (int) $user->id, 403);
                 $inquiry->assigned_to = $user->id;
             }
-            $assignee = User::whereKey($inquiry->assigned_to)->where('role', 'cs')->where('active', true)->firstOrFail();
+            $assignee = User::whereKey($inquiry->assigned_to)->where('role', 'cs')->where('active', true)->first();
+            if (! $assignee) throw ValidationException::withMessages(['contact_id' => 'Tugaskan permintaan ini kepada CS aktif terlebih dahulu.']);
             if (! empty($data['contact_id'])) {
                 $contact = Contact::whereKey($data['contact_id'])->lockForUpdate()->firstOrFail();
                 if ((int) $contact->owner_id !== (int) $assignee->id) {

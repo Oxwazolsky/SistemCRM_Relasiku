@@ -28,7 +28,7 @@
 </div>
 @endif
 </div><div class="stack">
-@if($record->intent !== 'complaint' && in_array($record->status, ['baru', 'ditugaskan'], true) && (auth()->user()->role === 'owner' || (auth()->user()->role === 'cs' && (!$record->assigned_to || $record->assigned_to === auth()->id()))))
+@if($record->intent !== 'complaint' && in_array($record->status, ['baru', 'ditugaskan'], true) && ($record->assigned_to || auth()->user()->role === 'cs') && (auth()->user()->role === 'owner' || (auth()->user()->role === 'cs' && (!$record->assigned_to || $record->assigned_to === auth()->id()))))
 <div class="card card-pad"><h2>Verifikasi kontak</h2><p class="help">Pilih kontak lama yang telah dipastikan identitasnya, atau buat kontak baru dari identitas pengirim. Nomor sama tidak otomatis berarti orang yang sama.</p>
     @if(auth()->user()->role === 'owner' && $duplicates->isNotEmpty())<h3>Kandidat dengan nomor sama</h3>@foreach($duplicates as $candidate)<div class="list-row"><strong>{{ $candidate->name }}</strong><small>{{ $candidate->phone }} · CS: {{ $candidate->owner?->name ?: 'Belum ditugaskan' }}</small></div>@endforeach
     @endif

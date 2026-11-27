@@ -219,7 +219,7 @@ class CrmController extends Controller
         }
         if ($type === 'opportunities' && ($data['stage'] ?? null) === 'gagal' && ! in_array($record->stage, ['baru', 'dihubungi', 'penawaran', 'negosiasi'], true)) throw ValidationException::withMessages(['stage' => 'Transisi peluang tidak valid.']);
         if ($type === 'opportunities' && ($data['stage'] ?? null) === 'berhasil') {
-            $value = $request->validate(['final_value' => ['required', 'numeric', 'min:0']])['final_value'];
+            $value = $request->validate(['final_value' => ['required', 'numeric', 'min:0', 'max:9999999999999']])['final_value'];
             // Persist editable quote fields before conversion, within one transaction.
             DB::transaction(function () use ($record, $data, $conversion, $value) {
                 unset($data['stage'], $data['final_value']);
@@ -269,14 +269,20 @@ class CrmController extends Controller
                 });
             } else {
                 $before = $record->only(array_keys($data));
-                $record->update($data);
-                $this->log->changes($record, $before);
                 if ($type === 'orders' && ($data['status'] ?? null) === 'dibatalkan' && $record->opportunity) {
-                    $record->opportunity->update([
-                        'stage' => 'gagal',
-                        'lost_reason' => $data['cancellation_reason'] ?? 'Pesanan dibatalkan',
-                        'closed_at' => $data['cancelled_at'] ?? now(),
-                    ]);
+                    // Order status and opportunity stage must change together (see sync migration).
+                    DB::transaction(function () use ($record, $data, $before) {
+                        $record->update($data);
+                        $this->log->changes($record, $before);
+                        Opportunity::whereKey($record->opportunity_id)->lockForUpdate()->firstOrFail()->update([
+                            'stage' => 'gagal',
+                            'lost_reason' => $data['cancellation_reason'] ?? 'Pesanan dibatalkan',
+                            'closed_at' => $data['cancelled_at'] ?? now(),
+                        ]);
+                    });
+                } else {
+                    $record->update($data);
+                    $this->log->changes($record, $before);
                 }
             }
         }

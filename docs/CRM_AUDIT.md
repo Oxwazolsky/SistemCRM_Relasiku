@@ -39,3 +39,21 @@ No application database was deleted, reset, migrated or seeded. No secrets were 
 - Some legacy/shared templates remain compressed and contain old terminology in historical contexts. Backend naming and existing route contracts were intentionally preserved.
 - Existing confirmed-order navigation is fixed in the UI; the POST confirmation endpoint still requires price and consent, preserving its conversion contract.
 - Data cleanup is **not performed**. Confirm entities, retention, backups and exact deletion scope before any destructive operation.
+
+## Follow-up audit and fixes (2026-11-27)
+
+Systematic re-audit (structure, functional/E2E HTTP probes, role matrix, database and dependency checks) produced these code fixes. No migration was run and no production data or credentials were changed.
+
+- **Critical — public complaint dead end:** website complaints created an inquiry without a ticket, so handling could never reach `resolved`. `PublicInquiryController::store()` now creates a linked ticket in the same transaction; `CrmAccess` lets CS read/claim unassigned complaint tickets from both WhatsApp and website intake.
+- **Medium — owner verification of an unassigned inquiry returned 404:** verification now returns a validation error with an explicit assignment instruction, and the form is hidden until an active CS is assigned.
+- **Medium — order cancellation was not atomic with opportunity stage:** both writes now run in one transaction with a row lock; a repair migration for past divergence already exists.
+- **Medium — contact transfer left WhatsApp conversation assignee stale:** linked conversations are included in the signed preview and reassigned with the inquiry.
+- **Medium — report owner filter dropped inquiries without a contact:** it now falls back to `assigned_to` and the monthly lead chart pre-fills zero months.
+- **Low — dead attachment route returned 500:** the endpoint now returns a stable 404 until attachment storage exists.
+- **Low — stale presentation tests:** the login hash and obsolete illustration-copy assertions were refreshed; all other accessibility/auth assertions retained.
+- **Low — WhatsApp webhook had no rate limit:** added `throttle:60,1`.
+- **Low — legacy opportunity win accepted out-of-range prices:** added the same `max:9999999999999` rule used by order confirmation.
+
+Verification: `php artisan test` **82 passed / 1115 assertions** (includes 7 new `AuditRegressionTest` cases), `npm run build` passed, `php artisan crm:audit-ownership` reports 0 integrity issues.
+
+Not changed / accepted risk: dependency advisories (`composer audit`: 15 advisories across 7 packages; `npm audit`: 1 moderate in Vite devDependency), proxy-sensitive Baileys loopback check, IP-only auth throttling, dead `CrmPolicy`, N+1/perf findings, irreversible migration rollbacks, and concurrency races that need database-level or infrastructure changes. Meta Cloud integration remains disabled/unconfigured (`whatsapp:check`). Browser/screen-reader acceptance testing was not available in this environment.
