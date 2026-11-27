@@ -47,21 +47,25 @@ class InquiryWorkflowController extends Controller
     public function confirmOrder(Request $request, Inquiry $inquiry)
     {
         $data = $request->validate(['final_value' => ['required', 'numeric', 'min:0', 'max:9999999999999'], 'customer_confirmed' => ['accepted']]);
-        $order = DB::transaction(function () use ($request, $inquiry, $data) {
+        [$order, $alreadyConfirmed] = DB::transaction(function () use ($request, $inquiry, $data) {
             $inquiry = Inquiry::whereKey($inquiry->id)->lockForUpdate()->firstOrFail();
             abort_unless($this->access->canWrite($request->user(), $inquiry), 403);
             abort_unless($inquiry->status === 'terverifikasi' && $inquiry->contact_id && $inquiry->intent !== 'complaint', 422);
             abort_if(in_array($inquiry->handling_status, ['resolved', 'cancelled']), 422);
             $contact = Contact::whereKey($inquiry->contact_id)->lockForUpdate()->firstOrFail();
             abort_unless(User::whereKey($contact->owner_id)->where('role', 'cs')->where('active', true)->exists(), 422);
-            $opportunity = $inquiry->opportunity_id ? \App\Models\Opportunity::findOrFail($inquiry->opportunity_id) : \App\Models\Opportunity::create([
+            $alreadyConfirmed = (bool) $inquiry->opportunity_id;
+            $opportunity = $alreadyConfirmed ? \App\Models\Opportunity::findOrFail($inquiry->opportunity_id) : \App\Models\Opportunity::create([
                 'contact_id' => $contact->id, 'owner_id' => $contact->owner_id, 'service_id' => $inquiry->service_id,
                 'title' => 'Permintaan #'.$inquiry->id, 'quote_summary' => $inquiry->requirement, 'stage' => 'baru',
             ]);
             $inquiry->update(['opportunity_id' => $opportunity->id]);
-            return app(\App\Services\OpportunityConversion::class)->convert($opportunity, (float) $data['final_value']);
+            return [app(\App\Services\OpportunityConversion::class)->convert($opportunity, (float) $data['final_value']), $alreadyConfirmed];
         });
-        return redirect()->route('orders.show', $order)->with('success', 'Pesanan dikonfirmasi.');
+        $message = $alreadyConfirmed
+            ? 'Pesanan ini sudah dikonfirmasi sebelumnya. Nilai pesanan tidak diubah.'
+            : 'Pesanan dikonfirmasi.';
+        return redirect()->route('orders.show', $order)->with('success', $message);
     }
 
     public function verify(Request $request, Inquiry $inquiry)

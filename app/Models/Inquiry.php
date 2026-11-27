@@ -12,13 +12,6 @@ class Inquiry extends Model
 
     protected function casts(): array { return ['event_date' => 'date', 'consent_at' => 'datetime', 'verified_at' => 'datetime']; }
 
-    protected static function booted(): void
-    {
-        static::creating(function (Inquiry $inquiry) {
-            $inquiry->consent_at ??= now();
-        });
-    }
-
     public function contact(): BelongsTo { return $this->belongsTo(Contact::class); }
     public function assignee(): BelongsTo { return $this->belongsTo(User::class, 'assigned_to'); }
     public function service(): BelongsTo { return $this->belongsTo(Service::class); }

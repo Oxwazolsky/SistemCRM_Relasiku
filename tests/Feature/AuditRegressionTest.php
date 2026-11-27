@@ -101,6 +101,58 @@ class AuditRegressionTest extends TestCase
         $this->actingAs($cs)->get('/inquiry-attachments/1')->assertNotFound();
     }
 
+    public function test_repeated_confirmation_does_not_claim_a_new_order(): void
+    {
+        $cs = User::factory()->create(['role' => 'cs', 'active' => true]);
+        $contact = Contact::create(['name' => 'Repeat buyer', 'phone' => '08128880009', 'owner_id' => $cs->id, 'stage' => 'pelanggan']);
+        $service = Service::create(['name' => 'Repeat service', 'category' => 'Cetak', 'active' => true]);
+        $inquiry = Inquiry::create(['contact_id' => $contact->id, 'assigned_to' => $cs->id, 'service_id' => $service->id,
+            'requirement' => 'Cetak', 'status' => 'terverifikasi', 'verified_at' => now(), 'intent' => 'order']);
+
+        $this->actingAs($cs);
+        $this->post(route('inquiries.confirm-order', $inquiry), ['final_value' => 100000, 'customer_confirmed' => 1])
+            ->assertRedirect()->assertSessionHas('success', 'Pesanan dikonfirmasi.');
+        $this->post(route('inquiries.confirm-order', $inquiry), ['final_value' => 200000, 'customer_confirmed' => 1])
+            ->assertRedirect()->assertSessionHas('success', 'Pesanan ini sudah dikonfirmasi sebelumnya. Nilai pesanan tidak diubah.');
+
+        $order = Order::where('opportunity_id', $inquiry->fresh()->opportunity_id)->sole();
+        $this->assertEquals(100000, $order->final_value);
+    }
+
+    public function test_cancelled_order_makes_inquiry_state_cancelled(): void
+    {
+        $cs = User::factory()->create(['role' => 'cs', 'active' => true]);
+        $owner = User::factory()->create(['role' => 'owner', 'active' => true]);
+        $service = Service::create(['name' => 'Cancel state service', 'category' => 'Cetak', 'active' => true]);
+        $contact = Contact::create(['name' => 'Cancel state buyer', 'phone' => '08127770009', 'owner_id' => $cs->id, 'stage' => 'pelanggan']);
+        $opportunity = Opportunity::create(['contact_id' => $contact->id, 'owner_id' => $cs->id, 'service_id' => $service->id,
+            'title' => 'Cancel state', 'stage' => 'berhasil', 'estimated_value' => 500000]);
+        $inquiry = Inquiry::create(['contact_id' => $contact->id, 'assigned_to' => $cs->id, 'service_id' => $service->id,
+            'requirement' => 'Cetak', 'status' => 'terverifikasi', 'opportunity_id' => $opportunity->id, 'intent' => 'order']);
+        $order = Order::create(['order_code' => 'CANCEL-STATE-1', 'contact_id' => $contact->id,
+            'opportunity_id' => $opportunity->id, 'final_value' => 500000, 'status' => 'baru']);
+
+        $this->assertSame('converted', app(HandlingWorkflow::class)->state($inquiry));
+        $this->actingAs($owner)->put(route('orders.update', $order), [
+            'status' => 'dibatalkan', 'cancellation_reason' => 'Regresi status inbox',
+        ])->assertRedirect();
+
+        $this->assertSame('cancelled', app(HandlingWorkflow::class)->state($inquiry->fresh()));
+    }
+
+    public function test_staff_created_inquiry_does_not_claim_customer_consent(): void
+    {
+        $cs = User::factory()->create(['role' => 'cs', 'active' => true]);
+        $contact = Contact::create(['name' => 'Staff inquiry', 'phone' => '08126660009', 'owner_id' => $cs->id, 'stage' => 'lead']);
+        $service = Service::create(['name' => 'Staff service', 'category' => 'Cetak', 'active' => true]);
+
+        $this->actingAs($cs)->post(route('inquiries.store'), [
+            'contact_id' => $contact->id, 'service_id' => $service->id, 'requirement' => 'Catatan staf',
+        ])->assertRedirect();
+
+        $this->assertNull(Inquiry::where('requirement', 'Catatan staf')->sole()->consent_at);
+    }
+
     public function test_blank_select_options_do_not_block_contact_creation(): void
     {
         $cs = User::factory()->create(['role' => 'cs', 'active' => true]);

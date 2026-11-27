@@ -140,7 +140,6 @@ class CrmController extends Controller
             abort_unless($contact->owner_id && User::whereKey($contact->owner_id)->where('role', 'cs')->where('active', true)->exists(), 422);
             $data += ['submitted_name' => $contact->name, 'submitted_phone' => $contact->phone,
                 'submitted_email' => $contact->email, 'assigned_to' => $contact->owner_id, 'status' => 'terverifikasi', 'verified_at' => now()];
-            $data['consent_at'] = now();
         }
         if ($type === 'interactions') $data['user_id'] = $request->user()->id;
         if ($type === 'contacts' && $request->user()->role === 'owner' && empty($data['owner_id'])) {

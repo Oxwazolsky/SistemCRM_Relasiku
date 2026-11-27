@@ -98,12 +98,17 @@ class InboxAuthorizationTest extends TestCase
             'requirement'=>'Issue', 'consent_at'=>now(), 'status'=>'baru', 'intent'=>'complaint', 'source'=>'whatsapp']);
         $ticket = Ticket::create(['inquiry_id'=>$inquiry->id, 'subject'=>'Badge ticket', 'description'=>'Issue', 'status'=>'selesai']);
 
-        $response = $this->actingAs($owner)->get(route('dashboard'))->assertOk();
-        $response->assertDontSee('aria-label="1 item belum selesai"', false);
+        $baseline = $this->actingAs($owner)->get(route('dashboard'))->assertOk()->getContent();
+        preg_match('/aria-label="(\d+) item belum selesai"/', $baseline, $match);
+        $before = (int) ($match[1] ?? 0);
+        $badge = 'aria-label="'.($before + 1).' item belum selesai"';
+
+        $response = $this->get(route('dashboard'))->assertOk();
+        $response->assertDontSee($badge, false);
 
         $ticket->update(['status'=>'ditangani']);
         $response = $this->get(route('dashboard'))->assertOk();
-        $response->assertSee('aria-label="1 item belum selesai"', false);
+        $response->assertSee($badge, false);
     }
 
     public function test_waiting_filter_pagination_and_notes_remain_functional(): void

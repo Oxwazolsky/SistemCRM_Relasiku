@@ -18,10 +18,10 @@ class HandlingWorkflow
                 return $tickets->isNotEmpty() && $tickets->every(fn ($ticket) => in_array($ticket->status, ['selesai', 'ditutup'])) ? 'resolved' : 'active';
             }
             if ($record->opportunity_id) {
-                $hasOrder = ($record->relationLoaded('opportunity') && $record->opportunity?->relationLoaded('order'))
-                    ? (bool) $record->opportunity->order
-                    : Order::where('opportunity_id', $record->opportunity_id)->exists();
-                if ($hasOrder) return 'converted';
+                $order = ($record->relationLoaded('opportunity') && $record->opportunity?->relationLoaded('order'))
+                    ? $record->opportunity->order
+                    : Order::where('opportunity_id', $record->opportunity_id)->first();
+                if ($order) return $order->status === 'dibatalkan' ? 'cancelled' : 'converted';
             }
             if ($record->status === 'ditolak') return 'cancelled';
         }

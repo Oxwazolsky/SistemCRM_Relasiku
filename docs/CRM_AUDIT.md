@@ -70,3 +70,14 @@ New bugs found by the browser run and fixed:
 Results: 79/81 PASS in the full matrix; the two apparent failures (duplicate-phone create and two-user edit) were reproduced in clean isolated sessions and passed. Their matrix failures were caused by test-harness state and Laravel's IP login throttle (`throttle:5,1`), not application defects. Negative-test 403/404 console entries are expected; no unexpected console errors were recorded.
 
 Final automated suite: `php artisan test` **85 passed / 1124 assertions**, `npm run build` passed. One intermittent `InboxAuthorizationTest` failure was observed in a single full run and did not reproduce on rerun; treat as flaky test isolation worth monitoring.
+
+## Follow-up fixes: QA data, confirmation, inbox state, consent/schema (2026-11-28)
+
+- **Point 3:** `ServiceFaqSeederTest` no longer uses `RefreshDatabase`; it runs in a rolled-back transaction on a dedicated `*_test` DB and asserts count deltas, so running the suite no longer wipes QA data. `InboxAuthorizationTest` badge assertion was made relative to the pre-existing badge count for the same reason.
+- **Point 4:** repeated `confirmOrder()` now reports “Pesanan ini sudah dikonfirmasi sebelumnya. Nilai pesanan tidak diubah.” instead of claiming a new confirmation; price remains idempotent.
+- **Point 5:** `HandlingWorkflow::state()` treats an inquiry whose order is `dibatalkan` as `cancelled`, so it leaves the unresolved inbox instead of showing `converted`.
+- **Point 6:** `Inquiry` no longer auto-stamps `consent_at`; only customer-consent paths (WhatsApp bot, website, public form) set it, staff-created inquiries stay null. New migration `2026_11_28_000001_qa_followup_schema` makes `inquiries.consent_at` nullable, adds `inquiries.submitted_phone` index, and adds the missing `whatsapp_bot_messages.media_id` column to match the model. Verified up/down on the test DB.
+
+**Deployment note:** the new migration is **Pending** on the configured production database. Apply it together with this code deployment — the code no longer fills `consent_at` for staff-created inquiries, so a code-only deploy against the old NOT NULL column would fail. Production data was not migrated or modified during this work.
+
+Verification after fixes: `php artisan test` **88 passed / 1134 assertions** (10 new regression cases in total across this audit), `npm run build` passed, migration rollback/reapply on the test DB passed.
