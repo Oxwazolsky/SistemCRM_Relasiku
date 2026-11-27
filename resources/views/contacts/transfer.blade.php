@@ -4,7 +4,7 @@
 <div class="workspace-page" data-workspace="contact-transfer">
 <div class="page-head"><div><span class="eyebrow">Kontak / Pengalihan</span><h1>Alih penanggung jawab</h1><p>Periksa dampak pengalihan sebelum memilih CS pengganti.</p></div><a class="btn" href="{{ route('contacts.show', $contact) }}">← Kembali ke kontak</a></div>
 <div class="card card-pad" style="max-width:840px">
-    <h2>{{ $contact->name }}</h2><p class="help">Pemilik sekarang: {{ $contact->owner?->name ?: 'Belum ditugaskan' }}</p>
+    <div class="person-heading">@include('partials.profile-avatar', ['name' => $contact->name, 'size' => 'lg'])<h2>{{ $contact->name }}</h2></div><p class="help">Pemilik sekarang: {{ $contact->owner?->name ?: 'Belum ditugaskan' }}</p>
     <h3>Yang akan berpindah</h3>
     <dl class="workspace-summary"><div><dt>Permintaan terverifikasi</dt><dd>{{ $preview['inquiries'] }}</dd></div><div><dt>Peluang aktif</dt><dd>{{ $preview['active_opportunities'] }}</dd></div><div><dt>Tugas terbuka pemilik lama</dt><dd>{{ $preview['own_tasks'] }}</dd></div><div><dt>Tiket terbuka pemilik lama</dt><dd>{{ $preview['own_tickets'] }}</dd></div></dl>
     <p>{{ $preview['helper_tasks'] }} tugas dan {{ $preview['helper_tickets'] }} tiket yang ditangani petugas bantu <strong>tetap pada petugasnya</strong>. Riwayat tugas/tiket selesai serta pemilik peluang yang sudah ditutup tidak diubah.</p>
