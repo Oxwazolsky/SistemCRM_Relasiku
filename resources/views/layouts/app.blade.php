@@ -46,13 +46,6 @@
             @endforeach</nav>@endif
         @endforeach
         <div class="sidebar-bottom">
-            <div class="user-chip">
-                <span class="avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}</span>
-                <div class="user-details">
-                    <strong>{{ auth()->user()->name }}</strong>
-                    <span class="user-role"><span class="user-status-dot" aria-hidden="true"></span>{{ ['cs'=>'Customer Service','owner'=>'Pemilik','admin'=>'Administrator'][$role] }}</span>
-                </div>
-            </div>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button class="logout" type="submit"><span class="logout-icon" aria-hidden="true">↪</span><span>Keluar dari akun</span><span class="logout-arrow" aria-hidden="true">→</span></button>
@@ -60,7 +53,7 @@
         </div>
     </aside>
     <div class="main">
-        <header class="topbar"><div class="top-actions"><button class="mobile-toggle" type="button" data-menu-open aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false">☰</button><span class="crumb">Ruang kerja / <strong>@yield('title','Dashboard')</strong></span></div><span class="date">{{ now()->locale('id')->translatedFormat('d F Y') }}</span></header>
+        <header class="topbar"><div class="top-actions"><button class="mobile-toggle" type="button" data-menu-open aria-label="Buka menu" aria-controls="sidebar" aria-expanded="false">☰</button><span class="crumb">Ruang kerja / <strong>@yield('title','Dashboard')</strong></span></div><div class="top-actions topbar-tail"><span class="date">{{ now()->locale('id')->translatedFormat('d F Y') }}</span><div class="user-chip topbar-user"><span class="avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}</span><div class="user-details"><strong>{{ auth()->user()->name }}</strong><span class="user-role"><span class="user-status-dot" aria-hidden="true"></span>{{ ['cs'=>'Customer Service','owner'=>'Pemilik','admin'=>'Administrator'][$role] }}</span></div></div></div></header>
         <main class="content" id="main-content" tabindex="-1">
             @if(session('success'))<div class="alert" role="status">{{ session('success') }}</div>@endif
             @if(session('error'))<div class="alert alert-error" role="alert">{{ session('error') }}</div>@endif

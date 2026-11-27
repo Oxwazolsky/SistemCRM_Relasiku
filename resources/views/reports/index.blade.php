@@ -19,6 +19,27 @@
         <article class="card report-kpi report-kpi--{{ $tone }}"><span class="report-kpi-label">{{ $label }}</span><strong>{{ $tone === 'conversion' ? number_format((float)$number,1,',','.').'%' : number_format((float)$number,0,',','.') }}</strong><small>{{ $caption }}</small><span class="report-kpi-orb" aria-hidden="true"></span></article>
     @endforeach
 </div>
+<section class="card report-trend-card">
+    <div class="report-card-heading">
+        <div><span class="eyebrow">TREN PERMINTAAN</span><h2>Permintaan masuk per {{ $daily ? 'hari' : 'bulan' }}</h2></div>
+        <span class="report-chart-total">{{ number_format($leadSeries->sum('value'), 0, ',', '.') }} total</span>
+    </div>
+    @if($leadSeries->sum('value') === 0)
+    <div class="empty"><strong>Belum ada permintaan pada periode ini</strong>Ubah rentang tanggal untuk melihat tren lainnya.</div>
+    @else
+    @php $labelStep = max(1, (int) ceil($leadSeries->count() / 11)); $showValue = $leadSeries->count() <= 16; @endphp
+    <div class="report-bars" role="img" aria-label="Grafik batang permintaan masuk per {{ $daily ? 'hari' : 'bulan' }}, total {{ $leadSeries->sum('value') }}">
+        @foreach($leadSeries as $point)
+        <div class="report-bar">
+            <span class="report-bar-value">{{ $showValue && $point['value'] > 0 ? $point['value'] : '' }}</span>
+            <span class="report-bar-track"><i style="--h:{{ round(100 * $point['value'] / $leadPeak) }}%"></i></span>
+            <span class="report-bar-label">{{ $loop->index % $labelStep === 0 ? $point['label'] : '' }}</span>
+        </div>
+        @endforeach
+    </div>
+    @endif
+    <p class="report-chart-note">Dihitung dari tanggal permintaan dibuat, mengikuti filter periode di atas.</p>
+</section>
 <div class="report-insight-grid">
     <section class="card report-chart-card"><div class="report-card-heading"><div><span class="eyebrow">RINGKASAN KONVERSI</span><h2>Hasil peluang</h2></div><span class="report-chart-total">{{ $metrics['won'] + $metrics['lost'] }} ditutup</span></div>
         @php $closedTotal = (int) $metrics['won'] + (int) $metrics['lost']; $wonShare = $closedTotal ? round(100 * $metrics['won'] / $closedTotal) : 0; $lostShare = $closedTotal ? 100 - $wonShare : 0; @endphp

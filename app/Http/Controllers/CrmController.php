@@ -38,7 +38,7 @@ class CrmController extends Controller
     {
         $class = $this->model($type);
         $query = $this->access->scope($class::query(), $request->user(), $type);
-        $statusCounts = $type === 'tickets'
+        $statusCounts = in_array($type, ['tickets', 'orders'], true)
             ? (clone $query)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status')
             : collect();
         if ($type === 'tickets') {

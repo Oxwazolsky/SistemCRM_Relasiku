@@ -38,7 +38,21 @@ class DashboardController extends Controller
             'Pesanan selesai' => $this->access->scope(Order::query(), $user, 'orders')->where('status', 'selesai')->count(),
             'Pesanan dibatalkan' => $this->access->scope(Order::query(), $user, 'orders')->where('status', 'dibatalkan')->count(),
         ];
+        $stageLabels = ['baru' => 'Baru', 'dihubungi' => 'Dihubungi', 'penawaran' => 'Penawaran', 'negosiasi' => 'Negosiasi', 'berhasil' => 'Berhasil', 'gagal' => 'Gagal'];
+        $stageAgg = $this->access->scope(Opportunity::query(), $user, 'opportunities')
+            ->selectRaw('stage, COUNT(*) as total, COALESCE(SUM(COALESCE(final_value, estimated_value)), 0) as amount')
+            ->groupBy('stage')->get()->keyBy('stage');
+        $pipeline = collect($stageLabels)->map(fn (string $label, string $stage) => [
+            'stage' => $stage, 'label' => $label,
+            'count' => (int) data_get($stageAgg, $stage.'.total', 0),
+            'value' => (float) data_get($stageAgg, $stage.'.amount', 0),
+        ])->values();
+        $pipelineTotal = (int) $pipeline->sum('count');
+        $pipelineValue = (float) $pipeline->whereIn('stage', ['baru', 'dihubungi', 'penawaran', 'negosiasi', 'berhasil'])->sum('value');
+        $activity = $this->access->scope(Inquiry::query(), $user, 'inquiries')
+            ->with(['service:id,name', 'assignee:id,name'])->latest()->take(6)->get();
         return view('operations', ['overview' => $overview, 'tasks' => $tasks, 'stats' => ['overdue_tasks' => $tasks->filter(fn ($task) => $task->due_at->lt($now))->count()], 'workload' => $user->role === 'owner' ? $workload : collect(),
+            'pipeline' => $pipeline, 'pipelineTotal' => $pipelineTotal, 'pipelineValue' => $pipelineValue, 'activity' => $activity,
             'pending' => $this->access->scope(Inquiry::query(), $user, 'inquiries')->whereIn('status', ['baru', 'ditugaskan'])->count(),
             'tickets' => $this->access->scope(Ticket::query(), $user, 'tickets')->whereNotIn('status', ['selesai', 'ditutup'])->count()]);
     }
@@ -80,9 +94,28 @@ class DashboardController extends Controller
         }
         $records = $recordsQuery->whereBetween('created_at', [$from, $to])->latest()->paginate(15)->withQueryString();
         $timezone = 'Asia/Jakarta';
+        $daily = $from->diffInDays($to) < 45;
+        $buckets = collect();
+        if ($daily) {
+            for ($day = $from->copy(); $day->lte($to); $day->addDay()) $buckets[$day->toDateString()] = 0;
+        }
+        $leadStamps = Inquiry::query()->whereBetween('created_at', [$from, $to])
+            ->when($filters['service_id'] ?? null, fn ($q, $v) => $q->where('service_id', $v))
+            ->when($filters['owner_id'] ?? null, fn ($q, $v) => $q->whereHas('contact', fn ($c) => $c->where('owner_id', $v)))
+            ->pluck('created_at');
+        foreach ($leadStamps as $stamp) {
+            $key = $daily ? $stamp->setTimezone($timezone)->toDateString() : $stamp->setTimezone($timezone)->format('Y-m');
+            if (! $buckets->has($key)) $buckets[$key] = 0;
+            $buckets[$key] = (int) $buckets[$key] + 1;
+        }
+        $leadSeries = $buckets->sortKeys()->map(fn ($count, $key) => [
+            'label' => $daily ? Carbon::parse($key)->locale('id')->isoFormat('D MMM') : Carbon::parse($key.'-01')->locale('id')->isoFormat('MMM YY'),
+            'value' => (int) $count,
+        ])->values();
+        $leadPeak = max(1, (int) $leadSeries->max('value'));
         $stats = $metrics;
         $users = User::where('role', 'cs')->orderBy('name')->get();
         $services = Service::orderBy('name')->get();
-        return view('reports.index', compact('metrics', 'stats', 'records', 'filters', 'from', 'to', 'timezone', 'users', 'services'));
+        return view('reports.index', compact('metrics', 'stats', 'records', 'filters', 'from', 'to', 'timezone', 'users', 'services', 'leadSeries', 'leadPeak', 'daily'));
     }
 }
