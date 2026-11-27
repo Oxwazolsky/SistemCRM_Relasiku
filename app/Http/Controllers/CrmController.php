@@ -20,6 +20,16 @@ class CrmController extends Controller
 
     public function __construct(private CrmAccess $access, private ActivityRecorder $log) {}
 
+    /** Empty option values from select inputs must not be sent to Rule::in / exists. */
+    private function pruneEmptySelects(Request $request): void
+    {
+        $input = $request->all();
+        foreach (['stage', 'status', 'owner_id', 'assigned_to', 'role'] as $key) {
+            if (array_key_exists($key, $input) && ($input[$key] === '' || $input[$key] === null)) unset($input[$key]);
+        }
+        $request->replace($input);
+    }
+
     private function model(string $type): string
     {
         abort_unless(isset(self::MODELS[$type]), 404);
@@ -121,6 +131,7 @@ class CrmController extends Controller
         abort_unless($this->access->role($request->user(), 'cs', 'owner'), 403);
         abort_if($type === 'orders', 403);
         $this->model($type);
+        $this->pruneEmptySelects($request);
         $data = $request->validate($this->rules($type));
         $this->checkReferences($request, $type, $data);
         if ($type === 'opportunities' && in_array($data['stage'] ?? '', ['berhasil', 'gagal'], true)) throw ValidationException::withMessages(['stage' => 'Buat peluang aktif terlebih dahulu sebelum menutupnya.']);
@@ -183,6 +194,7 @@ class CrmController extends Controller
     {
         $type = $request->route('type');
         $record = $this->record($request, $type, $id, true);
+        $this->pruneEmptySelects($request);
         $data = $request->validate($this->rules($type, true));
         if ($type === 'contacts' && array_key_exists('owner_id', $data)) {
             throw ValidationException::withMessages(['owner_id' => 'Gunakan aksi pengalihan penanggung jawab untuk mengganti pemilik kontak.']);
@@ -303,7 +315,7 @@ class CrmController extends Controller
     {
         $required = $update ? 'sometimes' : 'required';
         return match ($type) {
-            'contacts' => ['name' => [$required, 'string', 'max:255'], 'phone' => ['nullable', 'string', 'max:40'], 'email' => ['nullable', 'email', 'max:255'], 'organization' => ['nullable', 'string', 'max:255'], 'source' => ['nullable', 'string', 'max:50'], 'stage' => ['sometimes', Rule::in(['lead', 'prospek', 'pelanggan', 'tidak_aktif'])], 'owner_id' => ['sometimes', 'integer', 'exists:users,id']],
+            'contacts' => ['name' => [$required, 'string', 'max:255'], 'phone' => ['nullable', 'string', 'max:40', 'regex:/^[0-9+()\s-]{6,40}$/'], 'email' => ['nullable', 'email', 'max:255'], 'organization' => ['nullable', 'string', 'max:255'], 'source' => ['nullable', 'string', 'max:50'], 'stage' => ['sometimes', Rule::in(['lead', 'prospek', 'pelanggan', 'tidak_aktif'])], 'owner_id' => ['sometimes', 'integer', 'exists:users,id']],
             'inquiries' => ['contact_id' => [$required, 'integer', 'exists:contacts,id'], 'service_id' => [$required, 'integer', 'exists:services,id'], 'event_date' => ['nullable', 'date'], 'requirement' => [$required, 'string', 'max:5000'], 'source' => ['nullable', 'string', 'max:50']],
             'interactions' => ['contact_id' => [$required, 'integer', 'exists:contacts,id'], 'channel' => [$required, 'string', 'max:50'], 'occurred_at' => [$required, 'date'], 'summary' => [$required, 'string', 'max:5000'], 'next_step' => ['nullable', 'string', 'max:5000']],
             'opportunities' => ['contact_id' => [$required, 'integer', 'exists:contacts,id'], 'service_id' => [$required, 'integer', 'exists:services,id'], 'owner_id' => ['sometimes', 'integer', 'exists:users,id'], 'title' => [$required, 'string', 'max:255'], 'estimated_value' => ['nullable', 'numeric', 'min:0'], 'quote_summary' => ['nullable', 'string', 'max:5000'], 'stage' => ['sometimes', Rule::in(['baru', 'dihubungi', 'penawaran', 'negosiasi', 'berhasil', 'gagal'])], 'lost_reason' => [Rule::requiredIf(fn () => request('stage') === 'gagal'), 'nullable', 'string', 'max:5000']],

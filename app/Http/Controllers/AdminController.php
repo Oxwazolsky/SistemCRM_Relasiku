@@ -37,9 +37,20 @@ class AdminController extends Controller
         return view('admin.'.$type.'.'.($record ? 'edit' : 'create'), ['record' => $record, $type === 'users' ? 'user' : 'service' => $record]);
     }
 
+    /** Blank select options arrive as null and must not reach the boolean / Rule::in validators. */
+    private function pruneEmptySelects(Request $request): void
+    {
+        $input = $request->all();
+        foreach (['active', 'role', 'owner_id'] as $key) {
+            if (array_key_exists($key, $input) && ($input[$key] === '' || $input[$key] === null)) unset($input[$key]);
+        }
+        $request->replace($input);
+    }
+
     public function store(Request $request, string $type)
     {
         $class = $this->model($type);
+        $this->pruneEmptySelects($request);
         $data = $request->validate($this->rules($type));
         $record = $class::create($data);
         $this->log->record($record, 'created', [], collect($data)->except(['password', 'password_confirmation'])->all());
@@ -52,6 +63,7 @@ class AdminController extends Controller
         $id = (int) $request->route('id');
         $class = $this->model($type);
         $record = $class::findOrFail($id);
+        $this->pruneEmptySelects($request);
         $data = $request->validate($this->rules($type, $id));
         if ($type === 'users' && $record->id === $request->user()->id && (array_key_exists('active', $data) && ! $data['active'] || isset($data['role']) && $data['role'] !== 'admin')) abort(422, 'Tidak dapat menonaktifkan akun admin sendiri.');
         if (empty($data['password'])) unset($data['password']);

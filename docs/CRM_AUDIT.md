@@ -57,3 +57,16 @@ Systematic re-audit (structure, functional/E2E HTTP probes, role matrix, databas
 Verification: `php artisan test` **82 passed / 1115 assertions** (includes 7 new `AuditRegressionTest` cases), `npm run build` passed, `php artisan crm:audit-ownership` reports 0 integrity issues.
 
 Not changed / accepted risk: dependency advisories (`composer audit`: 15 advisories across 7 packages; `npm audit`: 1 moderate in Vite devDependency), proxy-sensitive Baileys loopback check, IP-only auth throttling, dead `CrmPolicy`, N+1/perf findings, irreversible migration rollbacks, and concurrency races that need database-level or infrastructure changes. Meta Cloud integration remains disabled/unconfigured (`whatsapp:check`). Browser/screen-reader acceptance testing was not available in this environment.
+
+## Playwright role simulation (2026-11-28)
+
+Executed 81 browser cases with Python Playwright + headless Chromium against a dedicated `php artisan serve` instance using `relasiku_crm_test` (production database untouched). Scenarios covered login/logout, dashboard, every permitted sidebar menu, create/edit/detail, search, stage/status filters, pagination, flash notifications, reports, forbidden pages, and the negative matrix (empty input, bad email, bad phone, duplicate phone, XSS, overlong input, missing record, session expiry, refresh, back/forward, two users editing one record).
+
+New bugs found by the browser run and fixed:
+
+- **Medium — blank optional selects blocked saves:** `Rule::in` / `boolean` rejected the empty option from create/edit forms (contacts stage, admin services active). `CrmController::pruneEmptySelects()` and `AdminController::pruneEmptySelects()` now remove null/empty select values before validation.
+- **Low — phone numbers accepted any text:** contacts phone validation now enforces `/^[0-9+()\s-]{6,40}$/`.
+
+Results: 79/81 PASS in the full matrix; the two apparent failures (duplicate-phone create and two-user edit) were reproduced in clean isolated sessions and passed. Their matrix failures were caused by test-harness state and Laravel's IP login throttle (`throttle:5,1`), not application defects. Negative-test 403/404 console entries are expected; no unexpected console errors were recorded.
+
+Final automated suite: `php artisan test` **85 passed / 1124 assertions**, `npm run build` passed. One intermittent `InboxAuthorizationTest` failure was observed in a single full run and did not reproduce on rerun; treat as flaky test isolation worth monitoring.

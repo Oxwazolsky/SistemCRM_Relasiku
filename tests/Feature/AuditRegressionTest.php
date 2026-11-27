@@ -101,6 +101,36 @@ class AuditRegressionTest extends TestCase
         $this->actingAs($cs)->get('/inquiry-attachments/1')->assertNotFound();
     }
 
+    public function test_blank_select_options_do_not_block_contact_creation(): void
+    {
+        $cs = User::factory()->create(['role' => 'cs', 'active' => true]);
+        $this->actingAs($cs)->post(route('contacts.store'), [
+            'name' => 'Blank selects', 'phone' => '08129990005', 'stage' => '',
+            'owner_id' => '', 'source' => '', 'email' => '', 'organization' => '',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('contacts', ['name' => 'Blank selects', 'stage' => 'lead']);
+    }
+
+    public function test_invalid_phone_is_rejected(): void
+    {
+        $cs = User::factory()->create(['role' => 'cs', 'active' => true]);
+        $this->actingAs($cs)->post(route('contacts.store'), [
+            'name' => 'Bad phone', 'phone' => 'abc-xyz-!!',
+        ])->assertSessionHasErrors('phone');
+        $this->assertDatabaseMissing('contacts', ['name' => 'Bad phone']);
+    }
+
+    public function test_admin_can_create_service_without_choosing_active(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin', 'active' => true]);
+        $this->actingAs($admin)->post(route('admin.services.store'), [
+            'name' => 'Blank active', 'category' => 'Cetak', 'active' => '',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('services', ['name' => 'Blank active']);
+    }
+
     public function test_transfer_reassigns_linked_whatsapp_conversation(): void
     {
         $csA = User::factory()->create(['role' => 'cs', 'active' => true]);
