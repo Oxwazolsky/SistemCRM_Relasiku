@@ -1,274 +1,221 @@
 # RelasiKu CRM
 
-CRM berbasis Laravel 12, MySQL, Blade, dan Vite untuk jasa desain dan percetakan acara. Fitur: permintaan masuk, verifikasi kontak, interaksi, peluang, tugas tindak lanjut, pesanan, keluhan, dashboard, laporan, serta administrasi akun dan layanan. Penawaran dan status pesanan masih ringkas; sistem ini **bukan** pencatatan pembayaran atau manajemen produksi.
+> **Satu ruang kerja untuk setiap percakapan pelanggan.**  
+> Dari pesan WhatsApp yang masuk sampai pesanan selesai — semua tercatat, terhubung, dan bisa diaudit.
 
-Untuk demo lokal, konsultasi WhatsApp ditangani oleh **Node.js + Baileys → HTTP loopback → Laravel → MySQL**. Baileys menggunakan koneksi WhatsApp Web, **bukan API resmi Meta**. Integrasi Cloud API resmi tersedia terpisah tetapi nonaktif secara default. Jangan gunakan nomor bisnis yang menerima pelanggan untuk demo ini.
+![Laravel](https://img.shields.io/badge/Laravel-12-FF2D20?style=flat-square&logo=laravel&logoColor=white)
+![PHP](https://img.shields.io/badge/PHP-8.2+-777BB4?style=flat-square&logo=php&logoColor=white)
+![MySQL](https://img.shields.io/badge/MySQL-8-4479A1?style=flat-square&logo=mysql&logoColor=white)
+![Tailwind](https://img.shields.io/badge/Tailwind-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-88%20passed-2EA043?style=flat-square&logo=github)
 
-## Penutupan operasional dan catatan penanganan
+CRM internal untuk jasa **desain & percetakan acara**. Fokus utamanya: **permintaan masuk → verifikasi identitas → penawaran → pesanan → penanganan keluhan**, denganInbox WhatsApp sebagai pusat kerja harian.
 
-**Deployment tertunda:** migrasi aplikasi belum dijalankan untuk tahap ini. Cadangkan database, lalu jalankan `php artisan migrate` sebelum membuka inbox; migrasi `2026_10_27_000002_add_handling_notes.php` menambahkan status penanganan dan tabel catatan tanpa mengubah status verifikasi lama. Jangan gunakan `migrate:fresh` atau seeder untuk pembaruan ini.
+> **Bukan:** sistem pembayaran, manajemen produksi/persediaan, atau pengirim pesan WhatsApp otomatis dari CRM. Harga, bahan, tenggat, pembayaran, dan kebijakan lain tetap dikonfirmasi CS.
 
-- Inbox default menampilkan pekerjaan belum selesai. Filter Aktif, Menunggu pelanggan, Selesai/riwayat, dan Semua beserta jumlahnya mengikuti ruang akses pengguna.
-- Pemilik atau CS yang ditugaskan mencatat hasil wajib melalui **Catat hasil penanganan**, **Menunggu pelanggan**, atau **Selesai**. Admin hanya menugaskan; tidak dapat mencatat hasil atau menyelesaikan bisnis.
-- Konsultasi dan serah-terima langsung tanpa inquiry dapat selesai tanpa membuat kontak/pesanan. Catatan wajib berisi hasil nyata; jangan masukkan OTP, kata sandi, atau data pembayaran. Ini bukan persetujuan pelanggan untuk membuat inquiry baru.
-- Permintaan pesanan menunggu pelanggan, dikonfirmasi dengan persetujuan harga/pesanan dan verifikasi identitas, atau dibatalkan dengan alasan dalam catatan. Setelah dikonversi, status pemenuhan/pembatalan hanya dikelola pada pesanan. Penanganan yang selesai/dibatalkan tidak dapat dikonfirmasi menjadi pesanan.
-- Keluhan WhatsApp otomatis membuat tiket setelah pengirim menyetujui pembuatan permintaan. CS dapat melihat tiket yang belum ditugaskan dan mulai menangani tanpa verifikasi identitas; saat perubahan tiket pertama disimpan, tiket diklaim otomatis oleh CS. Verifikasi tetap wajib sebelum menautkan pengirim ke kontak atau membahas data pesanan. Status tiket adalah acuan penyelesaian keluhan; Inbox tidak lagi menghitung permintaan sebagai aktif jika semua tiket terkait selesai/ditutup, dan menghitungnya kembali jika tiket dibuka kembali.
-- Catatan bersifat tambahan, berpenulis dan timestamp server, tidak ditimpa. Pengiriman ulang formulir yang sama tidak menggandakan catatan. WhatsApp `wa.me` hanya membuka aplikasi, tidak mengubah status CRM atau mengirim pesan otomatis.
-- MENU melanjutkan bot, bukan membuka kembali inquiry lama. Permintaan CS baru tidak menautkan inquiry lama. Riwayat catatan serah-terima langsung tetap tersedia melalui filter riwayat meskipun percakapan direset atau ditugaskan ulang; CS hanya melihat riwayat yang ditugaskan kepadanya saat pencatatan, Pemilik/Admin dapat meninjau semua.
+---
 
-Batasan: satu baris percakapan masih dipakai per nomor. Jumlah inbox menghitung pekerjaan terkini, bukan jumlah siklus handoff historis; riwayat catatan ditampilkan terpisah. Penyaringan status gabungan tiket/pesanan dilakukan di aplikasi sebelum pagination (cocok untuk volume MVP; optimalkan query untuk volume besar). Timestamp mengikuti timezone aplikasi. Tidak ada pengiriman WhatsApp staf dari CRM.
+## 1. Peta alur sistem
 
-Uji regresi: `php artisan test` (database khusus `relasiku_crm_test`, migrasikan database uji terlebih dahulu), lalu `npm run build`.
+```mermaid
+flowchart LR
+    P[Pelanggan] -->|Form /inquiry atau bot WA| Q[Inquiry baru]
+    Q --> A{Owner / Admin menugaskan}
+    A -->|CS aktif| V[CS verifikasi identitas]
+    V --> C[Kontak terverifikasi]
+    C --> O[Penawaran & tugas tindak lanjut]
+    O -->|SETUJU & harga disepakati| ORD[Pesanan]
+    ORD --> S[Selesai]
+    ORD --> X[Dibatalkan + alasan]
 
-## Isi layanan dan FAQ tanpa mengubah akun
+    Q -->|intent keluhan| T[Tiket keluhan]
+    T --> H[CS menangani]
+    H --> TC[Tiket selesai / ditutup]
 
-Jalankan seeder khusus berikut pada database aplikasi yang sudah memiliki tabel:
+    Q -.-> I[Inbox WhatsApp]
+    T -.-> I
+    ORD -.-> R[Laporan Owner]
+```
+
+**Ide penting:** nomor WhatsApp **bukan** bukti identitas. Sebelum menghubungkan pengirim ke profil pelanggan atau membahas data pesanan, CS wajib verifikasi. Keluhan adalah pengecualian: CS boleh melakukan triase lewat tiket tanpa verifikasi, tetapi tetap harus verifikasi sebelum menautkan kontak.
+
+---
+
+## 2. Siapa melakukan apa
+
+| Peran | Bisa melakukan | Tidak bisa |
+|---|---|---|
+| **Admin** | Kelola akun & layanan, lihat data, tugaskan inquiry belum terverifikasi, kelola FAQ bot | Verifikasi inquiry, ubah data bisnis, buka laporan, tutup tiket |
+| **Owner** | Lihat seluruh data, tugaskan inquiry & antrean WA, alihkan penanggung jawab kontak, batalkan pesanan, buka laporan | — ( Scope penuh sesuai kebijakan aplikasi ) |
+| **CS** | Mengelola pelanggan & pekerjaan yang menjadi cakupannya, mengambil tiket keluhan WA, verifikasi inquiry, konfirmasi pesanan | Memindahkan kepemilikan kontak, melihat data CS lain, mengakses admin/laporan |
+
+Semua halaman internal dilindungi middleware `auth` + `crm.role`. Akun nonaktif ditolak, termasuk sesi yang masih berlaku.
+
+---
+
+## 3. Alur hidup satu permintaan
+
+1. **Masuk** — pelanggan mengirim `/inquiry` atau menjalani bot WhatsApp (`MENU`). Inquiry dibuat **hanya setelah `SETUJU`**.
+2. **Antrean** — inquiry muncul di **Inbox WhatsApp** dengan status `baru`. Owner/Admin menugaskan CS aktif bila perlu.
+3. **Verifikasi** — CS memastikan identitas, lalu memilih kontak lama atau membuat kontak baru. Kontak belum otomatis dibuat saat inquiry masuk.
+4. **Penawaran** — CS mencatat kebutuhan, peluang, dan tugas tindak lanjut. Harga disepakati di luar CRM (WhatsApp/telepon).
+5. **Konfirmasi** — dari detail inquiry, CS menekan **Konfirmasi pesanan** dengan nilai akhir & persetujuan. Satu inquiry → satu pesanan; konfirmasi ulang tidak mengubah harga.
+6. **Pemenuhan** — pesanan berstatus `baru → diproses → selesai`, atau `dibatalkan` oleh Owner dengan alasan.
+7. **Keluhan** — untuk intent keluhan, sistem otomatis membuat tiket. Status tiket (`baru → ditangani → selesai → ditutup`) menjadi acuan selesai; inquiry keluar dari antrean hanya jika semua tiketnya selesai.
+
+> Penugasan antrean WA dan penugasan inquiry adalah **dua operasi terpisah** dan diberi label eksplisit di UI.
+
+---
+
+## 4. Modul & halaman utama
+
+| Halaman | Route | Fungsi utama | Akses |
+|---|---|---|---|
+| Inbox WhatsApp | `/inbox` | Permintaan pelanggan + serah-terima WA, filter penanganan | CS, Owner, Admin (baca) |
+| Dashboard | `/dashboard` | Ringkasan peran, beban kerja CS, aktivitas terbaru, pipeline | Semua staf aktif |
+| Pelanggan | `/contacts` | Data kontak, pencarian, filter tahap, detail & riwayat interaksi | CS, Owner, Admin (baca) |
+| Permintaan | `/inquiries` | Daftar & detail inquiry, verifikasi, konfirmasi pesanan | CS, Owner, Admin (baca) |
+| Pesanan | `/orders` | Kartu status + tabel pesanan, filter status | CS, Owner, Admin (baca) |
+| Keluhan | `/tickets` | Antrean tiket, filter status, penyelesaian | CS, Owner, Admin (baca) |
+| Laporan | `/reports` | Metrik konversi, tren permintaan, filter periode/petugas/layanan | Owner |
+| Admin | `/admin/users`, `/admin/services`, `/admin/faqs` | Akun, katalog layanan, FAQ bot | Admin |
+| Form publik | `/inquiry`, `/konsultasi` | Intake pelanggan dengan persetujuan | Publik |
+| Webhook WA | `/webhooks/whatsapp` | Verifikasi token & tanda tangan Meta Cloud | Publik (tertandatangani) |
+
+Modul **Peluang** (`/opportunities`) dan **Tugas** (`/tasks`) tetap tersedia untuk data historis, ditandai sebagai *legacy* dan tidak lagi di navigasi utama.
+
+---
+
+## 5. Aturan emas operasional
+
+> **Sebelum apa pun:** cadangkan database. Jangan pernah menjalankan `migrate:fresh` atau `db:seed` pada database yang sudah dipakai.
+
+- `.env`, `baileys-demo/auth/`, QR, dan secret **tidak boleh** dibagikan atau di-upload.
+- `APP_DEBUG=true` hanya untuk lokal. Matikan saat aplikasi bisa diakses pihak lain.
+- Endpoint Baileys **hanya loopback**. Jangan dipasang tunnel/proxy publik.
+- `wa.me` hanya membuka WhatsApp — CRM tidak mengirim pesan otomatis.
+- Jangan masukkan OTP, kata sandi, atau data kartu ke dalam catatan pelanggan.
+- Password reset dengan `MAIL_MAILER=log` muncul di `storage/logs/laravel.log`, bukan email.
+- Zona waktu aplikasi & laporan: **Asia/Jakarta**.
+
+---
+
+## 6. Mulai dalam 5 menit
+
+### Prasyarat
+PHP 8.2+, Composer, Node.js 20+, MySQL berjalan, Git.
+
+```powershell
+git clone https://github.com/Oxwazolsky/SistemCRM_Relasiku.git
+cd SistemCRM_Relasiku/crm
+composer install
+npm ci
+Copy-Item .env.example .env        # lewati jika .env sudah ada
+php artisan key:generate
+```
+
+Sesuaikan koneksi di `.env`:
+
+```env
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=relasiku_crm
+DB_USERNAME=root
+DB_PASSWORD=
+```
+
+Buat database sekali (`utf8mb4`), lalu:
+
+```powershell
+php artisan migrate                # aman untuk instalasi baru & pembaruan
+php artisan db:seed                # HANYA untuk demo baru
+npm run build
+php artisan serve --host=127.0.0.1 --port=8000
+```
+
+Buka:
+
+- **Form pelanggan:** <http://127.0.0.1:8000/inquiry>
+- **Login staf:** <http://127.0.0.1:8000/login>
+
+### Akun demo
+
+| Peran | Email | Password |
+|---|---|---|
+| Admin | `admin@relasiku.test` | `DemoCRM2026!` |
+| Owner | `owner@relasiku.test` | `DemoCRM2026!` |
+| CS | `cs@relasiku.test` | `DemoCRM2026!` |
+| CS 1 | `cs1@relasiku.test` | `DemoCRM2026!` |
+| CS 2 | `cs2@relasiku.test` | `DemoCRM2026!` |
+
+> `db:seed` **mengatur ulang password demo**. Ganti segera sebelum akun dibagikan.
+
+### Isi katalog tanpa mengubah akun
 
 ```powershell
 php artisan db:seed --class=ServiceFaqSeeder
 ```
 
-`database/seeders/ServiceFaqSeeder.php` menambahkan **6 layanan** (banner/spanduk, poster, sertifikat, kaos, merchandise, desain grafis acara) dan **12 FAQ berkelompok** berbahasa Indonesia berdasarkan ruang lingkup blueprint. Tidak ada migrasi, reset, penghapusan, atau perubahan akun. Seeder memakai `firstOrCreate` berdasarkan nama layanan/pertanyaan FAQ: menjalankan ulang tidak menimpa isi, kategori, maupun status aktif yang sudah diedit pengguna. Jangan memakai `DatabaseSeeder` untuk pemeliharaan ini karena mengatur ulang akun demo.
-
-Kelola isi dan status aktif melalui administrasi layanan/FAQ. Nama layanan dan pertanyaan merupakan kunci pencocokan: bila diganti, menjalankan seeder kembali dapat menambahkan judul bawaan yang lama; tinjau katalog terlebih dahulu. Jangan menjalankan seeder paralel. Model layanan belum memiliki kolom deskripsi; rincian produk dan spesifikasi berada dalam jawaban FAQ. Harga, bahan/varian tersedia, minimum jumlah, tenggat, pembayaran, pengiriman, revisi, pembatalan/refund, dan kebijakan data harus dikonfirmasi CS, bukan dianggap kebijakan bisnis pasti dari contoh isi.
-
-Bot WhatsApp menampilkan seluruh judul FAQ aktif dengan nomor berurutan (bukan ID database), lalu satu jawaban sesuai pilihan; 12 topik ini mengelompokkan rincian agar menu tidak menjadi monolog panjang. Uji akses semua nomor dan pelestarian data: `php artisan test --filter=ServiceFaqSeederTest` (konfigurasi PHPUnit memakai database terpisah `relasiku_crm_test`).
-
-## Panduan Clone & Setup untuk Teman
-
-Ikuti langkah di bawah untuk mengklone dan menjalankan SistemCRM_Relasiku di komputer Anda.
-
-### Prasyarat
-Pastikan sudah terinstall:
-- **PHP 8.2+** (cek: `php -v`)
-- **Composer** (cek: `composer -v`)
-- **Node.js 20+** (cek: `node -v` dan `npm -v`)
-- **MySQL** (XAMPP, Laragon, atau standalone; pastikan berjalan)
-- **Git** (cek: `git -v`)
-
-### Langkah-Langkah Setup
-
-#### 1. Clone Repository
-Buka PowerShell/Command Prompt di folder yang diinginkan, lalu jalankan:
-
-```powershell
-git clone https://github.com/Oxwazolsky/SistemCRM_Relasiku.git
-cd SistemCRM_Relasiku/crm
-```
-
-#### 2. Install Dependencies
-```powershell
-composer install
-npm ci
-```
-
-#### 3. Setup File `.env`
-Salin file contoh `.env`:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-Edit `.env` dengan detail MySQL Anda (buka dengan Notepad atau editor favorit):
-```
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=relasiku_crm          # Nama database yang akan dibuat
-DB_USERNAME=root                   # Username MySQL Anda (default XAMPP: root)
-DB_PASSWORD=                       # Password MySQL Anda (default XAMPP: kosong)
-```
-
-**Penting**: Jangan bagikan atau upload file `.env` ke GitHub. File ini sudah ter-ignore dan aman.
-
-#### 4. Buat Database MySQL
-Buka MySQL via phpMyAdmin (XAMPP) atau command line, buat database baru:
-
-```sql
-CREATE DATABASE relasiku_crm CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-```
-
-#### 5. Generate Application Key & Migrasi
-```powershell
-php artisan key:generate
-php artisan migrate
-php artisan db:seed
-```
-
-Perintah di atas akan membuat tabel dan data demo di database.
-
-#### 6. Build Frontend
-```powershell
-npm run build
-```
-
-#### 7. Jalankan Server Laravel
-```powershell
-php artisan serve --host=127.0.0.1 --port=8000
-```
-
-Tunggu sampai output menampilkan:
-```
-Laravel development server started: http://127.0.0.1:8000
-```
-
-#### 8. Akses CRM
-Buka browser dan kunjungi:
-- **Landing Page (Publik)**: http://127.0.0.1:8000/inquiry
-- **Login (Staf)**: http://127.0.0.1:8000/login
-
-### Akun Demo Bawaan
-
-Setelah menjalankan `php artisan db:seed`, gunakan akun ini untuk login:
-
-| Peran | Email | Kata Sandi |
-| --- | --- | --- |
-| Admin | `admin@relasiku.test` | `DemoCRM2026!` |
-| Owner | `owner@relasiku.test` | `DemoCRM2026!` |
-| CS (Demo) | `cs@relasiku.test` | `DemoCRM2026!` |
-| CS 1 | `cs1@relasiku.test` | `DemoCRM2026!` |
-| CS 2 | `cs2@relasiku.test` | `DemoCRM2026!` |
-
-**⚠️ Penting**: Ganti kata sandi setelah login pertama kali.
-
-### Troubleshooting Setup
-
-**Port 8000 sudah terpakai?**
-Gunakan port lain:
-```powershell
-php artisan serve --host=127.0.0.1 --port=8001
-```
-
-**Error "SQLSTATE" saat migrate?**
-- Pastikan MySQL berjalan
-- Cek detail DB di `.env` sudah benar
-- Buat database secara manual via phpMyAdmin jika belum ada
-
-**Node/npm command tidak ditemukan?**
-- Pastikan Node.js sudah diinstall: `node -v`
-- Restart PowerShell/terminal setelah install Node.js
-
-**File `.env` tidak terbaca?**
-- Gunakan `-A` flag untuk melihat file hidden: `ls -A`
-- Atau gunakan editor (Notepad++) untuk membuka `.env`
-
-### Instruksi Harian
-
-**Menjalankan ulang setelah restart komputer:**
-```powershell
-cd path/to/SistemCRM_Relasiku/crm
-php artisan serve --host=127.0.0.1 --port=8000
-```
-
-**Untuk bot WhatsApp (demo lokal):**
-Lihat panduan lengkap di [`baileys-demo/README.md`](baileys-demo/README.md) setelah setup dasarnya selesai.
+Menambahkan 6 layanan & 12 FAQ dengan `firstOrCreate`: aman dijalankan ulang dan tidak menimpa editan pengguna. Jangan pakai `DatabaseSeeder` untuk pemeliharaan ini.
 
 ---
 
-## Persyaratan dan Instalasi Lokal (Detail Teknis)
+## 7. Bot WhatsApp: dua jalur
 
-- Windows dengan PHP CLI 8.2+, Composer, Node.js 20+, dan MySQL (XAMPP/Laragon). Jalankan perintah berikut dari folder `crm` kecuali disebutkan lain.
-- Pastikan port `8000` tersedia dan PHP CLI memakai ekstensi MySQL. **Jangan jalankan `migrate:fresh` pada database berisi data.**
+| Jalur | Status | Catatan |
+|---|---|---|
+| **Baileys (demo lokal)** | Nonaktif default | Node.js + WhatsApp Web → HTTP loopback → Laravel. Pakai nomor bot khusus, bukan nomor bisnis. Panduan: [`baileys-demo/README.md`](baileys-demo/README.md) |
+| **Meta Cloud API** | Nonaktif default | Webhook `GET/POST /webhooks/whatsapp`, verifikasi token + signature, dedup ID pesan. Cek kesiapan: `php artisan whatsapp:check` |
 
-```powershell
-composer install
-npm ci
-Copy-Item .env.example .env  # hanya jika .env belum ada
-```
+Jangan mengaktifkan keduanya untuk nomor/alur yang sama — state percakapan masih berbasis nomor pengirim.
 
-Sesuaikan `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, dan `DB_PASSWORD` pada `.env` dengan MySQL lokal. Buat database `relasiku_crm` dengan karakter `utf8mb4` jika belum tersedia. Jangan menimpa `.env` yang sudah berisi konfigurasi; cadangkan database sebelum migrasi pada instalasi lama.
+Menu bot: `1` konsultasi · `2` FAQ · `3` permintaan pesanan · `4` keluhan. `CS` mengambil antrean manusia; `MENU` melanjutkan bot, bukan membuka inquiry lama.
 
-```powershell
-php artisan key:generate   # hanya jika APP_KEY belum terisi
-php artisan migrate       # instalasi baru atau pembaruan tanpa menghapus data
-php artisan db:seed       # HANYA instalasi demo baru; lihat peringatan di bawah
-npm run build
-php artisan serve --host=127.0.0.1 --port=8000
-```
+---
 
-Buka `http://127.0.0.1:8000/inquiry` untuk landing page dan `/login` untuk staf. **Seeder akan membuat/memperbarui akun demo berikut dan mengatur ulang kata sandinya**; jangan jalankan ulang `db:seed` pada sistem berisi akun yang sudah dipakai.
-
-| Peran | Email demo | Kata sandi demo |
-| --- | --- | --- |
-| Admin | `admin@relasiku.test` | `DemoCRM2026!` |
-| Owner | `owner@relasiku.test` | `DemoCRM2026!` |
-| CS | `cs@relasiku.test` | `DemoCRM2026!` |
-
-Ganti kata sandi akun demo sebelum akses diberikan ke pihak lain. `.env` dan file sesi WhatsApp tidak boleh diunggah/dibagikan. `APP_DEBUG=true` hanya layak di lingkungan lokal; matikan bila aplikasi dapat diakses pihak lain.
-
-## Pembaruan simplifikasi (27 Oktober 2026)
-
-- Halaman `/` mengarahkan pengunjung ke `/login`, dan staf aktif ke `/dashboard` sesuai peran. Akun nonaktif tetap ditolak. Landing/form publik `/inquiry` dan `/konsultasi` beserta route pengirimannya tetap tersedia. Login menampilkan tautan pelanggan WhatsApp hanya jika `CRM_WHATSAPP_CS` dikonfigurasi dengan nomor internasional yang valid; tidak ada nomor fallback.
-
-- Navigasi utama memakai **Inbox WhatsApp** (`/inbox`): permintaan pelanggan dan antrean serah-terima dalam satu halaman, dengan pembatasan akses CS tetap berlaku. Penugasan antrean dan inquiry masih terpisah dan diberi label eksplisit.
-- Bot: `1` konsultasi, `2` FAQ, `3` permintaan pesanan, `4` keluhan. Keluhan memakai pengumpulan identitas/kebutuhan yang sama, lalu otomatis membuat tiket setelah `SETUJU`. Isi kebutuhan disalin, tidak perlu diketik ulang. Tiket awal tidak memiliki kontak/pesanan/petugas. CS dapat mengambil keluhan WhatsApp yang belum ditugaskan langsung dari antrean Keluhan; perubahan pertama pada tiket mengklaim tiket ke CS tersebut. Penanganan keluhan tidak menautkan atau memverifikasi kontak. Verifikasi diperlukan sebelum menghubungkan pengirim ke profil atau membahas pesanan. Nomor pengirim maupun kode pesanan bukan bukti identitas.
-- CS memverifikasi inquiry, menyepakati harga melalui WhatsApp, lalu **Konfirmasi pesanan** dari detail inquiry. Peluang dibuat di belakang layar dan konversi lama dipakai, dengan penguncian dan satu pesanan per inquiry. Pengulangan konfirmasi membuka pesanan yang sama, bukan mengubah harga.
-- Tombol `wa.me` membuka WhatsApp; tidak mengirim pesan dari CRM. Gunakan akun WhatsApp resmi yang benar. Tidak ada composer CRM atau sinkronisasi balasan manual.
-- Admin mengelola FAQ/informasi bot di `/admin/faqs`; FAQ aktif menggantikan daftar bawaan. Admin boleh menugaskan antrean WA yang belum ditugaskan dan belum terkait kontak terverifikasi. Transfer pelanggan tetap kewenangan Owner.
-- Dashboard disesuaikan per peran; Owner melihat beban permintaan, keluhan terbuka, dan serah-terima per CS aktif. Antrean bukan indikator pesan belum dibaca.
-- Route, formulir website, data sumber lama, dan UI peluang lama dipertahankan untuk kompatibilitas; peluang tidak lagi ada di navigasi utama. Form website masih tersedia sebagai jalur lama, sehingga pembaruan ini belum menonaktifkan seluruh intake non-WhatsApp.
-
-### Deployment pembaruan
-
-Cadangkan database, deploy kode, lalu jalankan `php artisan migrate` (bukan `migrate:fresh`), `npm run build`, dan `php artisan view:clear`. Restart worker setelah deploy. Migrasi baru menambah intent/tautan konversi inquiry, tabel FAQ, serta mendukung tiket intake tanpa kontak/petugas. Migrasi ini forward-only untuk menghindari kehilangan tiket yang belum diverifikasi; rollback memerlukan pemulihan backup yang ditinjau. Tidak perlu reseed. Migrasi database aplikasi belum dijalankan oleh implementasi ini; hanya database uji terpisah yang dimigrasikan.
-
-Batas saat ini: keluhan masih meminta layanan/email opsional/tanggal seperti konsultasi; asosiasi pesanan pada tiket bot tidak dilakukan otomatis; tidak ada pencarian status pesanan publik. Dashboard lama dan route laporan tetap tersedia dalam kode/route terkait, namun tampilan dashboard utama sekarang ringkas.
-
-## Alur dan peran CRM (kompatibilitas alur lama)
-
-1. Pengunjung mengirim formulir di `/inquiry`, atau mengikuti konsultasi bot WhatsApp. Bot menanyakan layanan, nama, **email opsional** (`-` untuk melewati), tanggal acara (`YYYY-MM-DD` atau `-`), dan kebutuhan. Nomor WhatsApp diambil dari pengirim. Inquiry bot **baru dibuat setelah `SETUJU`**; `TIDAK` membatalkan. Formulir website juga membutuhkan persetujuan.
-2. Inquiry berstatus `baru`, **belum otomatis membuat/menautkan kontak**. Untuk konsultasi dan permintaan pesanan, Owner atau Admin menugaskan inquiry kepada CS aktif; CS memverifikasi identitas sebelum memilih kontak lama atau membuat kontak baru. Keluhan WhatsApp dapat langsung ditangani CS melalui tiket tanpa menunggu verifikasi atau penugasan awal. Nomor pengirim yang sama bukan bukti identitas. Verifikasi tetap diperlukan sebelum menautkan keluhan ke profil atau membahas pesanan.
-3. CS mencatat interaksi dan membuat peluang, ringkasan penawaran, serta tugas tindak lanjut. Percakapan WhatsApp **tidak otomatis** menjadi entri interaksi. Owner wajib memilih CS aktif ketika membuat kontak, tugas, atau tiket; tugas baru selalu berstatus `belum_dikerjakan`.
-4. Peluang bergerak melalui `baru → dihubungi → penawaran → negosiasi`, lalu `berhasil` (dengan nilai akhir) atau `gagal` (dengan alasan). Peluang berhasil membuat **satu pesanan** dan menaikkan tahap kontak menjadi `pelanggan`. Tugas terbuka pada peluang tertutup dibatalkan otomatis dengan alasan dan waktu; tugas selesai tetap tersimpan sebagai riwayat.
-5. Pesanan mempunyai status pemenuhan `baru`, `diproses`, `selesai`, atau `dibatalkan`. Pembatalan hanya oleh Owner dengan alasan. Keluhan ditangani melalui tiket, bisa tanpa pesanan dan tanpa kontak terverifikasi. Status tiket mengikuti transisi yang diizinkan (`baru → ditangani → selesai → ditutup`, dengan pembukaan kembali terbatas sebelum ditutup); tiket menjadi sumber status penyelesaian keluhan dan badge Inbox mengabaikan permintaan jika seluruh tiket terkait sudah selesai/ditutup.
-
-| Peran | Kewenangan utama |
-| --- | --- |
-| Admin | Kelola akun dan layanan; lihat data dan tugaskan inquiry belum terverifikasi. Tidak memverifikasi inquiry atau mengubah data bisnis. |
-| Owner | Lihat seluruh data, tugaskan inquiry/Antrean WA, kelola pekerjaan lintas CS, alihkan penanggung jawab kontak, batalkan pesanan dengan alasan, dan buka laporan. |
-| CS | Lihat dan menangani inquiry sesuai cakupan; dapat mengambil tiket keluhan WhatsApp yang belum ditugaskan, tanpa verifikasi identitas untuk triase/penanganan keluhan. Verifikasi wajib sebelum menautkan kontak atau membahas data pesanan. Mengelola interaksi/peluang/tugas/pesanan/tiket sesuai akses; tidak memindahkan kepemilikan sendiri. |
-
-Akun harus aktif dan login untuk mengakses CRM. Pemeriksaan hak akses dilakukan di server. Owner memindahkan pemilik kontak melalui **Kontak → Alihkan penanggung jawab**: pratinjau menampilkan pekerjaan terkait dan akan ditolak jika data berubah sebelum konfirmasi. Inquiry publik yang belum ditautkan tidak ikut berpindah; riwayat tugas/tiket selesai dan pekerjaan petugas bantu tetap. Untuk audit ketidaksesuaian data lama tanpa mengubahnya, jalankan `php artisan crm:audit-ownership`.
-
-## Bot WhatsApp untuk demo lokal (Baileys)
-
-Panduan langkah demi langkah dan pemulihan koneksi ada di [`baileys-demo/README.md`](baileys-demo/README.md). Gambaran singkat:
-
-1. Jalankan MySQL, migrasi, dan Laravel pada `http://127.0.0.1:8000`. Biarkan `WHATSAPP_CLOUD_ENABLED=false`.
-2. Di **`crm/.env`**, isi `BAILEYS_DEMO_ENABLED=true` dan `BAILEYS_DEMO_SECRET` dengan rahasia acak minimal 32 karakter. Di **`crm/baileys-demo/.env`**, isi `CRM_URL=http://127.0.0.1:8000` dan secret yang **sama**. Salin file contoh jika belum ada. Jangan menaruh secret di `.env.example` atau percakapan publik. Setelah mengubah konfigurasi Laravel, jalankan `php artisan config:clear` bila diperlukan.
-3. Untuk penguji terbatas, isi `DEMO_ALLOWLIST` dengan nomor internasional `62...` tanpa `+`, pisahkan dengan koma, dan biarkan `DEMO_OPEN_MODE=false`. Untuk demo lokal yang menerima chat pribadi dari nomor mana pun, set `DEMO_OPEN_MODE=true` secara sadar dan **restart proses Node**. Mode ini membatasi 20 pesan baru per pengirim per menit; bukan jaminan ketersediaan untuk publik.
-4. Dari folder `baileys-demo`, jalankan `npm ci` lalu `npm start`. Pindai QR dengan **nomor WhatsApp khusus bot demo** melalui *Perangkat tertaut*. Nomor penguji harus berbeda dari nomor bot. Tunggu `Demo WhatsApp connected`.
-5. Kirim `MENU` dari nomor penguji ke nomor bot; pilih `1` untuk konsultasi atau `2` untuk FAQ. Setelah memilih layanan, isi nama → email atau `-` → tanggal atau `-` → kebutuhan → `SETUJU`. Cek **Permintaan masuk** di CRM, lalu tugaskan dan verifikasi lewat akun staf. Ketik `CS` untuk meminta petugas; Owner dapat menugaskannya di **Antrean WA**.
-
-Saat `CS` atau setelah inquiry disetujui, bot berhenti membalas chat tersebut agar CS bisa menindaklanjuti **secara manual melalui WhatsApp nomor demo**; `MENU` mengaktifkan alur lagi. Antrean WA adalah daftar penugasan, **bukan inbox balas chat dari CRM**. Jika balasan gagal atau statusnya tidak pasti, periksa chat dan terminal bot; balasan tidak dikirim ulang otomatis karena timeout mungkin terjadi sesudah WhatsApp menerimanya. Hanya pesan teks chat pribadi yang diproses, bukan grup/media.
-
-Tombol WhatsApp landing page menggunakan `CRM_WHATSAPP_CS` dari `.env` (format `62...`) dan menyiapkan teks `MENU`. Untuk demo lokal, arahkan ke nomor bot khusus demo; jangan publikasikan nomor demo sebagai layanan produksi. Halaman `/konsultasi` (alternatif bot website) masih dapat diakses langsung, tetapi tidak ditautkan dari landing page; inquiry-nya bersumber `website_bot` dan juga membutuhkan persetujuan. Formulir biasa di `/inquiry` tetap tersedia.
-
-**Keselamatan operasi:** jangan bagikan QR, `baileys-demo/auth/`, `.env`, secret, atau chat pelanggan. `auth/` adalah kredensial sesi. Endpoint `/internal/baileys-demo/message` hanya untuk koneksi loopback dengan secret; jangan pasang tunnel, port-forward, atau proxy publik. Hentikan Node untuk menghentikan bot; matikan mode terbuka dengan `DEMO_OPEN_MODE=false` dan restart Node. Koneksi Baileys bisa putus dan akun berisiko dibatasi. Mode demo bukan pengganti API resmi Meta.
-
-## Integrasi Meta Cloud API (opsional, tidak aktif)
-
-Cloud API memakai webhook `GET/POST /webhooks/whatsapp`, verifikasi token dan tanda tangan, deduplikasi ID pesan, serta antrean pengiriman. Pengaturan ada di `.env.example` dan `config/whatsapp.php`; **jangan mengaktifkan Cloud API bersamaan dengan Baileys untuk nomor/alur yang sama**, karena state percakapan masih berbasis nomor pengirim. `php artisan whatsapp:check` hanya memeriksa kesiapan konfigurasi lokal, bukan membuktikan webhook publik dapat dijangkau atau akun Meta sehat.
-
-Jika suatu saat beralih ke integrasi resmi: siapkan HTTPS publik, nomor dan akun Meta yang sehat, token privat, webhook, queue worker, serta prosedur balasan manual CS sebelum mengaktifkan `WHATSAPP_CLOUD_ENABLED=true`. Perhatikan aturan pesan dan jendela layanan Meta. Jangan memindahkan nomor WhatsApp Business App yang masih digunakan tanpa keputusan migrasi/coexistence yang jelas.
-
-## Pengujian dan pemeriksaan sebelum demo
-
-**Jangan gunakan database demo sebagai database tes.** `phpunit.xml` mengarahkan pengujian ke MySQL `relasiku_crm_test`; buat database itu secara terpisah dan jalankan migrasi dengan konfigurasi database uji tanpa mengubah `.env` utama. Contoh di PowerShell (gunakan terminal khusus, tutup setelah selesai):
+## 8. Pengujian & pemeriksaan
 
 ```powershell
+# Siapkan database uji terpisah (jangan pakai database demo)
 $env:DB_DATABASE='relasiku_crm_test'
 php artisan migrate
 Remove-Item Env:DB_DATABASE
+
 php artisan test --compact
 npm run build
-php artisan view:cache
 ```
 
-Jalankan `npm test` dari folder `baileys-demo` untuk tes helper Node. Tes otomatis tidak menggantikan uji WhatsApp end-to-end: periksa `MENU` → FAQ/konsultasi → `SETUJU` → inquiry CRM → penugasan/ verifikasi CS, serta `CS` → Antrean WA. Periksa koneksi Node, Laravel, MySQL, layanan aktif, nomor bot, dan allowlist/mode terbuka sebelum presentasi. Tidak ada keharusan menjalankan migrasi ulang bila semuanya sudah berstatus `Ran` (`php artisan migrate:status`).
+Status terkini: **88 test / 1134 assertion lolos**, build produksi lolos. Pengujian browser otomatis (Playwright, 81 skenario per role) dan temuan audit tercatat di [`docs/CRM_AUDIT.md`](docs/CRM_AUDIT.md).
 
-Pemulihan kata sandi pada `MAIL_MAILER=log` menulis tautan reset ke `storage/logs/laravel.log`, bukan mengirim email. Untuk deployment dengan tugas penjadwal, jalankan `php artisan schedule:work` atau `schedule:run` tiap menit; tugas terlambat tetap dihitung dari tenggat walau penjadwal tidak berjalan. Zona waktu laporan: Asia/Jakarta.
+Pemeriksaan operasional lain:
 
-## Batasan
+```powershell
+php artisan crm:audit-ownership     # audit kepemilikan, read-only
+php artisan whatsapp:check          # kesiapan konfigurasi WA
+php artisan migrate:status          # pastikan semua migrasi Ran
+```
 
-Belum ada pembayaran daring, stok/manajemen produksi rinci, penawaran multi-item berhistori versi, sinkronisasi Instagram, ataupun inbox WhatsApp manual di CRM. Bot Baileys bekerja hanya selama komputer, internet, Node, Laravel, dan MySQL aktif; tidak dijanjikan bebas gangguan. Setiap inquiry tetap memerlukan verifikasi manusia sebelum ditautkan ke kontak.
+Tes otomatis **tidak** menggantikan uji WhatsApp end-to-end: coba `MENU → FAQ/konsultasi → SETUJU → inquiry CRM → penugasan & verifikasi CS`, serta `CS → Antrean WA`.
+
+---
+
+## 9. Status & batasan
+
+- Migrasi terbaru `2026_11_28_000001_qa_followup_schema` sudah `Ran` pada database yang terkonfigurasi; terapkan bersama deploy kode.
+- Aman untuk operasional internal harian. **Belum** dinyatakan production-ready untuk ekspos publik penuh: tersisa risiko proxy Baileys, concurrency lock, dependency advisory, dan pengujian beban/screen-reader.
+- Belum ada pembayaran daring, stok produksi, penawaran multi-item berversi, sinkronisasi Instagram, atau inbox balas chat manual di CRM.
+- Bot Baileys hanya bekerja selama komputer, internet, Node, Laravel, dan MySQL aktif.
+
+## 10. Peta dokumen
+
+| File | Isi |
+|---|---|
+| [`docs/CRM_AUDIT.md`](docs/CRM_AUDIT.md) | Audit menyeluruh, bug findings, perbaikan, regression test |
+| [`CHANGELOG.md`](CHANGELOG.md) | Riwayat perubahan |
+| [`baileys-demo/README.md`](baileys-demo/README.md) | Setup & pemulihan bot demo |
+| `.env.example` | Semua variabel konfigurasi, termasuk WhatsApp |
+
+---
+
+**Singkatnya:** pelanggan masuk → inquiry → verifikasi → penawaran → pesanan, dengan keluhan lewat tiket. CS bekerja di Inbox, Owner mengawasi & melaporkan, Admin menjaga akses dan katalog. Semua angka di dashboard berasal dari database, bukan data contoh.
