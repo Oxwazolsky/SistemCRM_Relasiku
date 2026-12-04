@@ -33,12 +33,30 @@ class WhatsappConsultationBot
         });
     }
 
+    /**
+     * A greeting may be stretched or spread over several words ("hii hello",
+     * "halooo!", "assalamu alaikum"). Every word has to be a greeting word, so a
+     * name such as "Hilmi" or a sentence offered as an answer is never mistaken
+     * for one, and a greeting arriving mid-flow resets the conversation instead
+     * of being swallowed as the answer to the pending question.
+     */
+    private function isGreeting(string $command): bool
+    {
+        $words = preg_split('/[^\pL]+/u', $command, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($words === [] || count($words) > 6) return false;
+        foreach ($words as $word) {
+            if (! preg_match('/^(?:assalamualaikum|assalamu|alaikum|hi+|hel+o+|ha+lo+|ha+i+|he+y+|pagi|siang|sore|malam)$/u', $word)) return false;
+        }
+
+        return true;
+    }
+
     private function advance(WhatsappBotConversation $conversation, string $text): string
     {
         $command = mb_strtolower($text);
         // While CS owns the chat, only MENU explicitly resumes the bot.
         if ($conversation->handed_off && $conversation->step === 'handoff' && $command !== 'menu') return '';
-        if (in_array($command, ['halo', 'hai', 'hi', 'hello', 'hey', 'assalamualaikum', 'assalamu alaikum', 'pagi', 'siang', 'sore', 'malam'], true)) {
+        if ($this->isGreeting($command)) {
             $conversation->update(['step' => 'menu', 'answers' => [], 'handed_off' => false]);
             return "Halo, selamat datang di *RelasiKu*. Senang dapat membantu Anda. Kami siap menerima konsultasi layanan, pertanyaan pesanan, maupun keluhan dan akan menghubungkan Anda dengan tim yang tepat.\n\nKetik *MENU* untuk melihat pilihan layanan, atau *CS* jika ingin berbicara langsung dengan petugas.\n\nJangan kirim kata sandi, kode OTP, atau data pembayaran melalui chat.";
         }
