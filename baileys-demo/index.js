@@ -1,4 +1,4 @@
-import makeWASocket, { DisconnectReason, useMultiFileAuthState } from '@whiskeysockets/baileys'
+import makeWASocket, { DisconnectReason, fetchLatestWaWebVersion, useMultiFileAuthState } from '@whiskeysockets/baileys'
 import P from 'pino'
 import qr from 'qrcode-terminal'
 import { readFileSync } from 'node:fs'
@@ -24,14 +24,21 @@ const { state, saveCreds } = await useMultiFileAuthState(resolve('auth'))
 let socket
 let reconnectTimer
 async function connect() {
-  socket = makeWASocket({ auth: state, logger: P({ level: 'silent' }), printQRInTerminal: false, markOnlineOnConnect: false })
+  // WhatsApp raises its minimum WhatsApp Web revision without notice. The version
+  // bundled with Baileys is then rejected by the server with `Connection Failure`
+  // status 405 (client_too_old) on every attempt, so announce the live revision
+  // served by web.whatsapp.com. On any lookup failure this returns the bundled
+  // version and the connection behaves exactly as before.
+  const { version, isLatest } = await fetchLatestWaWebVersion({ signal: AbortSignal.timeout(5000) })
+  if (isLatest) console.log('Using WhatsApp Web version', version.join('.'))
+  socket = makeWASocket({ auth: state, version, logger: P({ level: 'silent' }), printQRInTerminal: false, markOnlineOnConnect: false })
   socket.ev.on('creds.update', saveCreds)
   socket.ev.on('connection.update', ({ connection, qr: qrText, lastDisconnect }) => {
     if (qrText) qr.generate(qrText, { small: true })
     if (connection === 'open') console.log('Demo WhatsApp connected')
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode
-      console.warn('Demo WhatsApp disconnected; status:', code ?? 'unknown')
+      console.warn('Demo WhatsApp disconnected; status:', code ?? 'unknown', '|', lastDisconnect?.error?.message ?? 'no message')
       if (code === DisconnectReason.loggedOut) { console.error('Logged out. Stop and re-pair only with your demo number.'); return }
       clearTimeout(reconnectTimer)
       reconnectTimer = setTimeout(connect, 3000)
